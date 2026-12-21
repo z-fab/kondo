@@ -1,0 +1,15 @@
+{
+  "name": "kondo",
+  "version": "2.4.5",
+  "description": "Registro leve e git-native do estado do produto: ideias, definição, fila pronta, o que está em implementação e em que pé, o que espera o seu ok, decisões e specs, com um quadro kanban local.",
+  "author": {
+    "name": "Fabricio Zillig"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "kondo",
+    "shortDescription": "Registro leve e git-native do estado do produto: ideias, definição, fila pronta, o que está em implementação e em que pé, o que espera o seu ok, decisões e specs, com um quadro kanban local.",
+    "developerName": "Fabricio Zillig",
+    "category": "Productivity"
+  }
+}

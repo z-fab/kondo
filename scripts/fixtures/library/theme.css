@@ -1,0 +1,18 @@
+/* kondo 2.4 fixture: token scope, themes, minified line, long value, local variables. */
+:root{--a:1px;--b:2px}
+:root {
+  --cor: #111111;
+  --icone: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M0 0h10v10H0z' fill='%23123456'/%3E%3Cpath d='M0 0h10v10H0z' fill='%23123456'/%3E%3Cpath d='M0 0h10v10H0z' fill='%23123456'/%3E%3Cpath d='M0 0h10v10H0z' fill='%23123456'/%3E%3C/svg%3E");
+}
+[data-theme="dark"] {
+  --cor: #eeeeee;
+}
+:root[data-theme='light'] { --cor: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --b: 3px; }
+}
+.btn { --k: 4px; --btn-h: 32px; color: var(--cor); padding: var(--a); }
+.btn.sec { border: var(--b) solid; }
+.btn-x { color: red; }
+.tip { color: var(--icone); }
+.t-palco { --a1: red; --a2: blue; }

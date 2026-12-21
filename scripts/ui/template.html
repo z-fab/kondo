@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}" />
+<meta name="referrer" content="no-referrer" />
+<title>kondo · {{TITLE}}</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body class="boot">
+<a class="skip-link" href="#view">Skip to board</a>
+<header class="top" id="top"><div class="shell bar">
+  <div class="brand"><span class="brandmark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="1" width="3" height="12" rx="1"/><rect x="5.5" y="1" width="3" height="7" rx="1"/><rect x="10" y="1" width="3" height="9.5" rx="1"/></svg></span>kondo<span class="ver" id="kver"></span></div>
+  <span class="proj" title="Repository"><i id="proj-initial"></i><span id="proj-name">{{TITLE}}</span></span>
+  <nav aria-label="Views" id="nav"></nav>
+  <span class="sep"></span>
+  <span class="topsum" id="summary"></span>
+  <span class="mode-pill" id="mode-pill" role="status"></span>
+  <button type="button" id="sync-btn" class="btn sml quiet" hidden title="Reload from .kondo/ on disk">Sync</button>
+  <button type="button" class="iconbtn themebtn" id="theme-toggle" aria-label="Toggle light and dark mode" title="Toggle light / dark"><svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg><svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1Z"/></svg></button>
+</div></header>
+<main><div class="shell">
+  <div id="waffle"></div>
+  <div class="filter" id="filter"></div>
+  <section id="view" aria-label="Board" tabindex="-1"></section>
+  <footer class="foot" id="foot"></footer>
+</div></main>
+<div id="healthpop"></div>
+<dialog class="sheetdlg" id="detail" aria-labelledby="dtitle"><div class="sheetv" id="sheet"></div></dialog>
+<dialog class="dialog narrow" id="modal" aria-labelledby="mtitle"><div class="dcontent" id="mbody"></div></dialog>
+<dialog class="dialog" id="brief" aria-labelledby="brtitle" style="width:760px"><div class="dcontent" id="brbody"></div></dialog>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div><div id="tip" role="tooltip"></div>
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>

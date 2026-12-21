@@ -1,0 +1,59 @@
+{
+  "none1": { "round": 1, "check": 0, "maxChecks": 3, "state": "none", "incomplete": "", "rows": [], "journeys": [], "tryIt": [],
+    "actions": [{ "label": "Check for review", "cmd": "kondo dod none1", "api": { "method": "POST", "path": "/api/items/none1/dod", "body": { "action": "check" } } }] },
+  "chk": { "round": 1, "check": 1, "maxChecks": 3, "state": "checking", "incomplete": "",
+    "rows": [{ "row": "tasks", "state": "pass", "sha": "a1f3c0d", "evidence": "", "why": "", "detail": [] }], "journeys": [], "tryIt": [], "actions": [] },
+  "fix": { "round": 1, "check": 1, "maxChecks": 3, "state": "fixing", "incomplete": "",
+    "rows": [
+      { "row": "tasks", "state": "pass", "sha": "a1f3c0d", "evidence": "", "why": "", "detail": [] },
+      { "row": "tests", "state": "pass", "sha": "a1f3c0d", "evidence": "Re-run on this commit.", "why": "", "detail": [] },
+      { "row": "docs", "state": "pass", "sha": "a1f3c0d", "evidence": "", "why": "", "detail": [] },
+      { "row": "rules", "state": "fail", "sha": "a1f3c0d", "evidence": "r2pd: the panel created its own tabs.", "why": "", "detail": ["r2pd · use the Design System components", "site/src/components/lab/AbasLab.astro:12"] },
+      { "row": "library", "state": "fail", "sha": "a1f3c0d", "evidence": "Duplicate of Tabs.", "why": "", "detail": ["AbasLab.astro duplicates abas"] },
+      { "row": "persona", "state": "waived", "sha": "a1f3c0d", "evidence": "", "why": "API only: no screen to walk through", "detail": [] }
+    ], "journeys": [], "tryIt": [],
+    "actions": [{ "label": "Check again", "cmd": "kondo dod fix", "api": { "method": "POST", "path": "/api/items/fix/dod", "body": { "action": "check" } } }] },
+  "pend": { "round": 1, "check": 2, "maxChecks": 3, "state": "pending", "incomplete": "",
+    "rows": [{ "row": "persona", "state": "pending", "sha": "", "evidence": "No browser in this session.", "why": "", "detail": [] }], "journeys": [], "tryIt": [],
+    "actions": [{ "label": "Check again", "cmd": "kondo dod pend", "api": { "method": "POST", "path": "/api/items/pend/dod", "body": { "action": "check" } } }] },
+  "stuck": { "round": 1, "check": 3, "maxChecks": 3, "state": "needs_you", "incomplete": "",
+    "rows": [{ "row": "persona", "state": "fail", "sha": "62120b2", "evidence": "Praticante stopped at step 5 (Plan test 3).", "why": "", "detail": ["Plan test 3: switching the example updates the flow"] }], "journeys": [], "tryIt": [],
+    "actions": [{ "label": "Send with incomplete check", "cmd": "kondo move stuck review --incomplete --why \"<why>\"", "api": { "method": "POST", "path": "/api/items/stuck/move", "body": { "to": "review", "incomplete": true } } }] },
+  "okd": { "round": 1, "check": 2, "maxChecks": 3, "state": "checked", "incomplete": "",
+    "rows": [
+      { "row": "tasks", "state": "pass", "sha": "c42e9b1" }, { "row": "tests", "state": "pass", "sha": "c42e9b1" }, { "row": "docs", "state": "pass", "sha": "c42e9b1" },
+      { "row": "rules", "state": "pass", "sha": "c42e9b1" }, { "row": "library", "state": "pass", "sha": "c42e9b1" }, { "row": "persona", "state": "pass", "sha": "c42e9b1" }
+    ], "journeys": [], "tryIt": [],
+    "actions": [{ "label": "Move to review", "cmd": "kondo move okd review --ref commit:<sha>" }] },
+  "rv": { "round": 2, "check": 2, "maxChecks": 3, "state": "checked", "incomplete": "",
+    "rows": [
+      { "row": "rules", "state": "pass", "sha": "c42e9b1", "evidence": "5 checked · r7k2, r2pd, i3fa, i8cc, k01", "why": "", "detail": [] },
+      { "row": "library", "state": "pass", "sha": "c42e9b1", "evidence": "Reused Tabs and Action button. Added Parameter control.", "why": "", "detail": ["reused: abas, botao", "added: param"] },
+      { "row": "persona", "state": "pass", "sha": "c42e9b1", "evidence": "", "why": "", "detail": [] }
+    ],
+    "journeys": [
+      { "persona": "p1", "check": 2, "goalMet": true, "steps": 5, "report": "refs/rv/check-2.md", "shots": ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "refs/rv/check-2/02.png"],
+        "findings": [
+          { "id": "f1", "kind": "friction", "text": "O botão de fechar fica atrás do gráfico em telas de 13 polegadas.", "cites": "", "shot": "", "decision": "",
+            "actions": [
+              { "label": "Fix in this round", "cmd": "kondo finding rv f1 fix", "api": { "method": "POST", "path": "/api/items/rv/findings/f1", "body": { "decision": "fix" } } },
+              { "label": "New idea", "cmd": "kondo finding rv f1 idea", "api": { "method": "POST", "path": "/api/items/rv/findings/f1", "body": { "decision": "idea" } } },
+              { "label": "Ignore", "cmd": "kondo finding rv f1 ignore", "api": { "method": "POST", "path": "/api/items/rv/findings/f1", "body": { "decision": "ignore" } } }
+            ] },
+          { "id": "f2", "kind": "breaks", "text": "A troca de exemplo não atualiza o fluxo.", "cites": "Plan test 3", "shot": "refs/rv/check-2/03.png", "decision": "",
+            "actions": [
+              { "label": "Fix in this round", "cmd": "kondo finding rv f2 fix", "api": { "method": "POST", "path": "/api/items/rv/findings/f2", "body": { "decision": "fix" } } },
+              { "label": "New idea", "cmd": "kondo finding rv f2 idea", "api": { "method": "POST", "path": "/api/items/rv/findings/f2", "body": { "decision": "idea" } } },
+              { "label": "Ignore", "cmd": "kondo finding rv f2 ignore", "api": { "method": "POST", "path": "/api/items/rv/findings/f2", "body": { "decision": "ignore" } } }
+            ] }
+        ] },
+      { "persona": "Praticante", "check": 2, "goalMet": false, "steps": 4, "report": "refs/rv/check-2.md", "shots": [],
+        "findings": [
+          { "id": "f3", "kind": "suggestion", "text": "Exportar o gráfico para comparar depois.", "cites": "", "shot": "", "decision": "idea", "actions": [] }
+        ] }
+    ],
+    "tryIt": ["Open `http://localhost:4321/blocos/intro/1` and click Abrir Painel", "Change the learning rate and watch the Missão complete", "Close the Lab: you are back at the same paragraph"],
+    "actions": [] },
+  "rvi": { "round": 1, "check": 3, "maxChecks": 3, "state": "incomplete", "incomplete": "Persona journey: Praticante stopped at step 5 (Plan test 3) in all 3 checks.",
+    "rows": [{ "row": "persona", "state": "fail", "sha": "62120b2", "evidence": "", "why": "", "detail": [] }], "journeys": [], "tryIt": ["Open the chapter"], "actions": [] }
+}
