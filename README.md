@@ -225,3 +225,7 @@ codex plugin add kondo@kondo
 ```
 
 Cursor: `agent plugin marketplace add https://github.com/z-fab/kondo` e depois instale pela tela de plugins. Antigravity: clone o repositório e rode `agy plugin install <pasta-do-clone>`.
+
+## Licença
+
+[MIT](LICENSE)
