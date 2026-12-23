@@ -82,6 +82,8 @@ function realTarget(target) {
   const missing = [];
   let cursor = path.resolve(target);
   while (!fs.existsSync(cursor)) {
+    // A link to a file that does not exist yet would be created at the other end.
+    if (fs.lstatSync(cursor, { throwIfNoEntry: false })?.isSymbolicLink()) fail(`Refusing to follow a broken link: ${cursor}`);
     const parent = path.dirname(cursor);
     if (parent === cursor) break;
     missing.unshift(path.basename(cursor));
@@ -187,10 +189,16 @@ export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } 
     };
     const result = work(tx);
     if (!dryRun) {
-      for (const [file, content] of writes) if (readText(file) !== content) writeAtomic(file, content);
+      for (const [file, content] of writes) if (readText(file) !== content) writeAtomic(guard(file), content);
       for (const [file, content] of appends) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.appendFileSync(file, content);
+        guard(file);
+        const fd = fs.openSync(file, fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0), 0o644);
+        try {
+          fs.writeSync(fd, content);
+        } finally {
+          fs.closeSync(fd);
+        }
       }
     }
     return { ...result, ...(dryRun ? { dryRun: true } : {}), files: [...writes.keys()].filter((f) => !inside(p.cache, f)).map((f) => relative(repo, f)) };

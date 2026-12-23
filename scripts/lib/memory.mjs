@@ -1,7 +1,7 @@
 // What was decided and noted: questions, decisions (the user's) and notes (the agent's), one line each,
 // in the card file. Replacing a line strikes it in place and points to the new one.
 import crypto from "node:crypto";
-import { CARD, actorOf, appendTo, assertId, bullets, clip, fail, fences, needsUser, oneLine, parseDoc, paths, readCard, readCards, readText, scan, sha, setField, today, addLog } from "./store.mjs";
+import { CARD, actorOf, appendTo, assertId, bullets, clip, fail, fences, needsUser, oneLine, parseDoc, parseLog, paths, readCard, readCards, readText, scan, sha, setField, today, addLog } from "./store.mjs";
 
 export const LIMITS = { question: 300, option: 120, decision: 500, note: 400, why: 300 };
 const limited = (text, max, label) => {
@@ -271,7 +271,15 @@ export function tampered(card, before, witness) {
   const known = new Set(before === null ? [] : [...["decisions", "notes", "log"].flatMap((k) => bullets(parseDoc(before), k, CARD.aliases).map((b) => b.text))]);
   return ["decisions", "notes", "log"].flatMap((k) => bullets(card.doc, k, CARD.aliases).map((b) => ({ section: k, text: b.text })))
     .filter((l) => !known.has(l.text) && !witness.has(sha(l.text)))
-    .filter((l) => l.section === "decisions" || (l.section === "log" ? /\bby=user\b| -> /.test(l.text) : /\(user, /.test(l.text)));
+    // Judged by the same parsers that read the card, so no spelling passes as the user's and escapes here.
+    .filter((l) => {
+      if (l.section === "log") {
+        const e = parseLog(l.text);
+        return Boolean(e.to) || e.by === "user" || /by\s*=\s*user/i.test(l.text);
+      }
+      const e = parseMemory(l.text, l.section);
+      return e.kind === "decision" || e.by === "user";
+    });
 }
 
 export function readWitness(repo) {

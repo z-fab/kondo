@@ -73,6 +73,10 @@ test("a dry run writes nothing, a failure writes nothing, and nothing leaves .ko
   fs.symlinkSync(repo, path.join(repo, ".kondo", "out"));
   assert.throws(() => transaction(repo, {}, (tx) => tx.write(path.join(repo, ".kondo", "out", "app.js"), "x")), /outside \.kondo/);
   assert.ok(!fs.existsSync(paths(repo).lock));
+  const target = path.join(repo, "..", `kondo-outside-${process.pid}`);
+  fs.symlinkSync(target, path.join(repo, ".kondo", "dangling"));
+  assert.throws(() => transaction(repo, {}, (tx) => tx.append(path.join(repo, ".kondo", "dangling"), "x")), /broken link/);
+  assert.ok(!fs.existsSync(target));
 });
 
 test("the lock of a dead process is taken over; the lock of a live one is respected", (t) => {
