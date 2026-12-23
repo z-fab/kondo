@@ -1,7 +1,7 @@
 // Everything that changes a card, for the command line and for the board alike. Each action runs in one
 // write transaction: it reads, checks and writes, or it writes nothing.
 import { KondoError, STAGES, actorOf, addLog, appendTo, assertId, assertReady, attribution, cardFiles, clip, docText, fail, isDate, needsUser, newCardDoc, oneLine, parseDoc, paths, readAreas, readCard, readCards, readConfig, readText, relative, setField, today, transaction, writeCard } from "./store.mjs";
-import { addDecision, addNote, addQuestion, answerQuestion, parseMemory, readWitness, recall, tampered } from "./memory.mjs";
+import { addDecision, addNote, addQuestion, answerQuestion, parseMemory, readWitness, refId, recall, tampered } from "./memory.mjs";
 import { PLAN_SECTIONS, readDesign, readPlan } from "./docs.mjs";
 import { atHead, changedPaths, cleanRef, deliveryOf, fingerprint, identity, isSubmodule, refProblem, storedPaths } from "./delivery.mjs";
 import { readProject } from "./project.mjs";
@@ -42,7 +42,7 @@ function trusted(repo, card, source) {
   const witness = readWitness(repo);
   const heads = atHead(repo, [relative(repo, card.files.card)]);
   if (!witness.exists || !heads.size) return;
-  const id = String(source).replace(/^\^/, "");
+  const id = refId(source);
   const forged = tampered(card, [...heads.values()][0], witness.of(card.id)).some((l) => parseMemory(l.text, l.section).id === id);
   if (forged) fail(`^${id} was not written by kondo, so it cannot be the source of a decision. Use the user's words with --user-said.`);
 }
@@ -74,7 +74,7 @@ function checkArea(repo, slug) {
 export function createCard(repo, { id, title, summary = "", area = "", milestone = "", follows = [], related = [], ...options }) {
   return act(repo, options, "new", ({ tx, actor, now }) => {
     assertId(id);
-    if (["new", "all", "merged", "refs"].includes(id)) fail(`"${id}" is a reserved name.`);
+    if (["new", "all", "merged", "refs", "design", "plan"].includes(id)) fail(`"${id}" is a reserved name.`);
     if (cardFiles(repo, id).exists) fail(`There is already a card "${id}".`);
     const name = oneLine(title);
     if (!name) fail("The card needs a --title.");

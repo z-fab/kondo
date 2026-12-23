@@ -126,7 +126,7 @@ export function newId(repo, tx) {
   }
 }
 
-const cleanRef = (ref) => {
+export const refId = (ref) => {
   const id = String(ref || "").trim().replace(/^\^/, "");
   if (!/^[a-z0-9]{4}$/.test(id)) fail(`Invalid memory id "${ref}". Use the ^xxxx at the end of the line.`);
   return id;
@@ -146,7 +146,7 @@ export function addNote(repo, tx, card, { text, replaces, actor = actorOf(), now
   const clean = limited(text, LIMITS.note, "The note");
   const id = newId(repo, tx);
   if (replaces) {
-    const old = strike(card, cleanRef(replaces), id, actor);
+    const old = strike(card, refId(replaces), id, actor);
     if (old.kind === "decision") fail(`^${old.id} is a decision; replace it with another decision (--decision).`);
   }
   appendTo(card.doc, "notes", [`- ${formatMemory({ date: today(now), kind: "note", text: clean, actor, id })}`], CARD);
@@ -159,7 +159,7 @@ export function addDecision(repo, tx, card, { text, why = "", replaces, noDesign
   let who = actor;
   if (source !== undefined) {
     if (actor.by === "user") fail("Use either --source or --user-said.");
-    sourceId = cleanRef(source);
+    sourceId = refId(source);
     const line = live(memoryOf(card)).find((e) => e.id === sourceId);
     if (!line || line.by !== "user" || !line.quote) fail(`^${sourceId} must be a live line of "${card.id}" with the user's own words.`);
     who = { by: "user", via: "chat", quote: "" };
@@ -167,7 +167,7 @@ export function addDecision(repo, tx, card, { text, why = "", replaces, noDesign
   if (who.by !== "user") fail(needsUser("A decision"));
   const id = newId(repo, tx);
   let question = questionId;
-  if (replaces) question ||= strike(card, cleanRef(replaces), id, who).questionId;
+  if (replaces) question ||= strike(card, refId(replaces), id, who).questionId;
   const seq = seqOf(card) + 1;
   card.seq = seq;
   setField(card.doc, "seq", seq);

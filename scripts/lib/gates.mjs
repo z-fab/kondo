@@ -62,8 +62,8 @@ function delivered({ repo, card, design, plan, input }) {
   return out;
 }
 
-function approval({ repo, card, plan, input }) {
-  const now = deliveryOf(repo, card, plan);
+function approval({ repo, card, plan, input, files }) {
+  const now = deliveryOf(repo, card, plan, { checkFiles: files !== false });
   const out = [];
   if (!card.delivery) out.push(need("no_delivery", "the card has no delivery to approve: return it to building and deliver it"));
   if (now.changed) out.push(need("delivery_changed", `${now.changed} after the delivery ${now.id}: deliver it again (kondo move ${card.id} review --ref ...) and ask the user for a new approval`));
@@ -115,7 +115,8 @@ export const passage = (from, to) => PASSAGES.find((p) => (p.from === from || (p
 export const nextStages = (from) => PASSAGES.filter((p) => (p.from === from && p.to !== from) || (p.from === "*" && from !== "archived")).map((p) => p.to);
 const FORWARD = { idea: "shaping", shaping: "ready", ready: "building", building: "review", review: "done" };
 
-export const load = (repo, card, read) => ({ repo, card, design: readDesign(repo, card), plan: readPlan(card, read) });
+// files: false leaves the delivered files alone, for whoever cannot wait for Git.
+export const load = (repo, card, read, { files = true } = {}) => ({ repo, card, files, design: readDesign(repo, card), plan: readPlan(card, read) });
 
 function held(card, to) {
   const out = card.mergedInto ? [need("merged", `it was merged into "${card.mergedInto}"`)] : [];

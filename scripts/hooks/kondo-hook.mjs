@@ -31,12 +31,27 @@ export function isCardFile(rel) {
   return parts.at(-1) === `${parts.at(-2)}.md`;
 }
 
+function real(file) {
+  for (let at = file, rest = []; ; rest = [path.basename(at), ...rest], at = path.dirname(at)) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest);
+    } catch {
+      if (path.dirname(at) === at) return file;
+    }
+  }
+}
+
 function preToolUse(input) {
   const file = input.tool_input?.file_path || input.tool_input?.path;
   if (typeof file !== "string" || !file) return;
-  const parts = path.resolve(input.cwd || process.cwd(), file).split(path.sep);
-  const at = parts.lastIndexOf(".kondo");
-  if (at < 0 || !isCardFile(parts.slice(at + 1).join("/"))) return;
+  const asked = path.resolve(input.cwd || process.cwd(), file);
+  // The same file has other names: through a link, or in capital letters where the disk ignores them.
+  const guarded = [asked, real(asked)].some((full) => {
+    const parts = full.toLowerCase().split(path.sep);
+    const at = parts.lastIndexOf(".kondo");
+    return at >= 0 && isCardFile(parts.slice(at + 1).join("/"));
+  });
+  if (!guarded) return;
   emit("PreToolUse", {
     permissionDecision: "deny",
     permissionDecisionReason: "The card file keeps the user's words and its history: only the kondo commands write it (kondo note, ask, answer, set, move). design.md and plan.md, next to it, are yours to edit; then run kondo check <id>.",

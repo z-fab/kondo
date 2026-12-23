@@ -47,18 +47,22 @@ function oldRules(text) {
         }
       }
     }
-    return [{ id: m[1], strength: m[2], scope: m[3].split(",").map((s) => s.trim()), text: m[4].trim(), quote: said, by: "user", section: "" }];
+    return [{ id: m[1], at: i, strength: m[2], scope: m[3].split(",").map((s) => s.trim()), text: m[4].trim(), quote: said, by: "user", section: "" }];
   });
 }
 
+// Only what holds everywhere and always goes into the index; the index has no word for the rest.
+const moves = (g) => g.scope.includes("all") && g.strength === "must";
 const empty = (text) => !String(text || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").some((l) => l.trim() && !/^#/.test(l));
 
 function guidelinesIn(text, section = "") {
-  const doc = parseDoc(text || "");
+  const doc = typeof text === "string" ? parseDoc(text) : text;
   const fenced = fences(doc.lines);
   return sectionsOf(doc, INDEX).filter((s) => s.key === "guidelines").flatMap((s) => doc.lines.slice(s.start + 1, s.end)
-    .map((l, k) => (fenced[s.start + 1 + k] ? null : l.match(/^\s*[-*]\s+(.+?)\s*$/)?.[1])).filter(Boolean)
-    .map((raw) => ({ ...parseMemory(raw), section, strength: "must", scope: ["all"] })).filter((g) => !g.replacedBy && !g.raw.startsWith("~~")));
+    .flatMap((l, k) => {
+      const raw = fenced[s.start + 1 + k] ? "" : l.match(/^\s*[-*]\s+(.+?)\s*$/)?.[1];
+      return raw ? [{ ...parseMemory(raw), at: s.start + 1 + k, section, strength: "must", scope: ["all"] }] : [];
+    }).filter((g) => !g.replacedBy && !g.raw.startsWith("~~")));
 }
 
 export function readProject(repo) {
@@ -70,7 +74,7 @@ export function readProject(repo) {
     const overview = parseDoc(at("overview") || "");
     const rules = [...oldRules(at("rules")), ...oldRules(at("practices"))];
     const sections = Object.entries(OLD).filter(([slug]) => {
-      if (slug === "rules") return rules.some((r) => !r.scope.includes("all"));
+      if (slug === "rules") return oldRules(at("rules")).some((r) => !moves(r));
       if (slug === "practices") return oldRules(at("practices")).length > 0;
       if (slug === "overview") return ["in-scope", "out-of-scope", "success", "dentro-do-escopo", "fora-do-escopo", "sucesso"].some((k) => sectionText(overview, { [k]: "x" }, "x"));
       return !empty(at(slug));
@@ -94,7 +98,10 @@ export function readProject(repo) {
   }
   return {
     lang, exists: true, goal: sectionText(doc, INDEX, "goal"), audience: sectionText(doc, INDEX, "audience"),
-    guidelines: [...guidelinesIn(text), ...sections.flatMap((s) => guidelinesIn(at(s.slug), s.slug))],
+    // What the index did not take from an older kondo (a guideline of one area, a preference) still holds
+    // where it was written.
+    guidelines: [...guidelinesIn(text), ...sections.flatMap((s) => guidelinesIn(at(s.slug) || "", s.slug)),
+      ...["rules", "practices"].flatMap((name) => oldRules(at(name))).filter((r) => !text.includes(`^${r.id}`))],
     sections, unlisted: files.filter((f) => f !== "index" && !listed.has(f) && !(f in OLD)), empty: false,
   };
 }
@@ -146,7 +153,7 @@ export function badUses(repo, uses) {
 function render(project) {
   const t = TITLES[project.lang];
   return ["# Project", "", `## ${t.goal}`, project.goal, "", `## ${t.audience}`, project.audience, "", `## ${t.guidelines}`,
-    ...project.guidelines.filter((g) => !g.section && g.scope.includes("all")).map((g) => `- ${formatMemory({ date: g.date || today(), kind: "guideline", text: g.text, actor: { by: "user", via: g.via || "chat", quote: g.quote }, id: g.id })}`),
+    ...project.guidelines.filter((g) => !g.section && moves(g)).map((g) => `- ${formatMemory({ date: g.date || today(), kind: "guideline", text: g.text, actor: { by: "user", via: g.via || "chat", quote: g.quote }, id: g.id })}`),
     "", `## ${t.sections}`, ...project.sections.map((s) => `- [${s.title}](${s.slug}.md) — ${t.when}: ${s.when}`), ""].join("\n");
 }
 
@@ -202,11 +209,20 @@ export function changeProject(repo, { goal, audience, guideline, section = "", r
       const id = String(ref).replace(/^\^/, "");
       for (const file of [indexFile(repo), ...project.sections.map((s) => path.join(paths(repo).project, `${s.slug}.md`))]) {
         const own = file === indexFile(repo) ? doc : parseDoc(tx.read(file) || "");
-        const i = own.lines.findIndex((l) => l.trimEnd().endsWith(` ^${id}`) && /^\s*[-*]\s+[^~]/.test(l));
-        if (i < 0) continue;
+        const i = guidelinesIn(own).find((g) => g.id === id)?.at;
+        if (i === undefined) continue;
         const [, prefix, rest] = own.lines[i].match(/^(\s*[-*]\s+)(.+?)\s*$/);
         own.lines[i] = `${prefix}~~${rest}~~${to ? ` → ^${to}` : ` — retired ${today(now)}${actor.quote ? ` ${JSON.stringify(actor.quote)}` : ""}`}`;
         if (own !== doc) tx.write(file, docText(own));
+        return;
+      }
+      for (const file of ["rules", "practices"].map((name) => path.join(paths(repo).project, `${name}.md`))) {
+        const text = tx.read(file) || "";
+        const old = !docText(doc).includes(`^${id}`) && oldRules(text).find((r) => r.id === id);
+        if (!old) continue;
+        const lines = text.split("\n");
+        lines[old.at] = `${lines[old.at].replace(" · active · ", " · retired · ").trimEnd()}${to ? ` → ^${to}` : ` — retired ${today(now)}${actor.quote ? ` ${JSON.stringify(actor.quote)}` : ""}`}`;
+        tx.write(file, lines.join("\n"));
         return;
       }
       fail(`There is no guideline ^${id} in use.`, { code: "not_found" });
@@ -272,6 +288,19 @@ const BLOCK = {
   pt: "Este projeto guarda o estado do produto em `.kondo/`. Antes de trabalhar, leia `.kondo/README.md` e `.kondo/project/`; para um cartão, rode `kondo brief <id>`.",
 };
 
+// Only the block between two lines that are the marks and nothing else is ours; the marks quoted in a
+// sentence or in an example are the reader's text.
+function withBlock(text, block) {
+  const lines = text.split("\n");
+  const fenced = fences(lines);
+  const is = (i, mark) => !fenced[i] && lines[i].trim() === mark;
+  const end = lines.findIndex((_, i) => is(i, "<!-- /kondo -->") && lines.slice(0, i).some((_l, k) => is(k, "<!-- kondo -->")));
+  if (end < 0) return `${text.trimEnd()}\n\n${block}\n`;
+  const start = lines.slice(0, end).findLastIndex((_, k) => is(k, "<!-- kondo -->"));
+  const eol = lines[start].endsWith("\r") ? "\r" : "";
+  return [...lines.slice(0, start), ...block.split("\n").map((l) => l + eol), ...lines.slice(end + 1)].join("\n");
+}
+
 export function init(repo, { lang, dryRun = false } = {}) {
   const p = paths(repo);
   if (lang !== undefined && !/^[a-z]{2}$/.test(lang)) fail("--lang takes a two-letter code, such as pt or en.");
@@ -290,8 +319,7 @@ export function init(repo, { lang, dryRun = false } = {}) {
     tx.write(path.join(p.base, "README.md"), README[words]);
     const block = `<!-- kondo -->\n## kondo\n\n${BLOCK[words]}\n<!-- /kondo -->`;
     const now = tx.read(agents);
-    const old = /<!-- kondo -->[\s\S]*?<!-- \/kondo -->/;
-    tx.write(agents, now === null ? `${block}\n` : old.test(now) ? now.replace(old, () => block) : `${now.trimEnd()}\n\n${block}\n`);
+    tx.write(agents, now === null ? `${block}\n` : withBlock(now, block));
     return { message: started ? "kondo is up to date in this project." : "kondo is ready in this project. Next: kondo new <id> --title \"...\" --summary \"...\"", lang: language };
   });
 }

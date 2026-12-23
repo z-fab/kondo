@@ -28,17 +28,24 @@ export function pace(card, { staleDays, day }) {
   return ["shaping", "ready"].includes(card.stage) && days >= staleDays ? { state: "stale", days } : { state: "" };
 }
 
+// What was done on the board and not read yet. The place in the file is what counts, not the time: two
+// changes can have the same one, and a slower process can write an earlier one later.
 export function unread(repo) {
-  let seen = "";
+  const text = readText(paths(repo).activity) || "";
+  let seen = {};
   try {
-    seen = JSON.parse(readText(paths(repo).seen) || "{}").board || "";
+    seen = JSON.parse(readText(paths(repo).seen) || "{}") || {};
   } catch {
     /* never read */
   }
-  return (readText(paths(repo).activity) || "").split("\n").flatMap((line) => {
+  const from = Number.isInteger(seen.offset) && seen.offset <= text.length ? seen.offset : 0;
+  const before = Number.isInteger(seen.offset) ? "" : String(seen.board || "");
+  let at = from;
+  return text.slice(from).split("\n").slice(0, -1).flatMap((line) => {
+    at += line.length + 1;
     try {
       const e = JSON.parse(line);
-      return e.source === "ui" && e.kind === "write" && e.ts > seen ? [e] : [];
+      return e.source === "ui" && e.kind === "write" && e.ts > before ? [{ ...e, end: at }] : [];
     } catch {
       return [];
     }
@@ -47,8 +54,7 @@ export function unread(repo) {
 // Marks as read only what was shown: a change made on the board in the meantime stays unread.
 export function markSeen(repo, events, { dryRun = false } = {}) {
   if (!events.length) return;
-  const last = events.map((e) => e.ts).sort().at(-1);
-  transaction(repo, { dryRun }, (tx) => tx.write(paths(repo).seen, `${JSON.stringify({ board: last })}\n`));
+  transaction(repo, { dryRun }, (tx) => tx.write(paths(repo).seen, `${JSON.stringify({ offset: Math.max(...events.map((e) => e.end)) })}\n`));
 }
 
 const WEIGHT = { building: 300, ready: 200, shaping: 100, idea: 0 };
@@ -59,7 +65,7 @@ export function overview(repo, { files = true, now = new Date(), cards = readCar
   const day = today(now);
   const stages = Object.fromEntries(COLUMNS.map((s) => [s, cards.filter((c) => c.stage === s)]));
   const active = cards.filter((c) => !["done", "archived"].includes(c.stage));
-  const views = new Map(active.filter((c) => c.stage !== "idea").map((c) => [c.id, load(repo, c)]));
+  const views = new Map(active.filter((c) => c.stage !== "idea").map((c) => [c.id, load(repo, c, undefined, { files })]));
   const line = (c, more = {}) => ({ id: c.id, title: c.title, stage: c.stage, ...more });
   const tempo = new Map(active.map((c) => [c.id, pace(c, { staleDays: config.staleDays, day })]));
   const going = (c) => !c.hold;
@@ -139,7 +145,7 @@ export function brief(repo, id) {
     notes: notesOf(card).map((x) => ({ id: x.id, date: x.date, text: x.text })),
     design: { file: relative(repo, card.files.design), exists: view.design.exists, uses: view.design.uses },
     plan: { file: relative(repo, card.files.plan), exists: view.plan.exists, goal: view.plan.goal, open: planOpen(view.plan).map((t) => ({ text: t.text, state: t.state })), tasks: view.plan.tasks.length, checks: view.plan.checks.map((c) => ({ text: c.text, state: c.state })) },
-    links: linked, project: { goal: project.goal, guidelines: guidelinesFor(project, { area: card.area, uses: view.design.uses }).map((g) => ({ id: g.id, text: g.text })), sections: project.sections },
+    links: linked, project: { goal: project.goal, guidelines: guidelinesFor(project, { area: card.area, uses: view.design.uses }).map((g) => ({ id: g.id, text: g.text, strength: g.strength })), sections: project.sections },
   };
 }
 
@@ -161,7 +167,7 @@ export function briefText(b) {
   block(`Open tasks (${b.plan.open.length} of ${b.plan.tasks})`, b.plan.open.map((t) => `${t.state === "doing" ? "[doing] " : ""}${t.text}`));
   block("Linked cards", b.links.flatMap((l) => [`${l.how} ${l.id} (${l.stage}) — ${l.title}`, ...l.decisions.map((d) => `  ^${d.id} ${clip(d.text, 160)}`)]));
   if (b.project.goal) out.push("", `Project: ${clip(b.project.goal, 300)}`);
-  block("Guidelines that hold here", b.project.guidelines.map((g) => `^${g.id} ${g.text}`));
+  block("Guidelines that hold here", b.project.guidelines.map((g) => `^${g.id} ${g.text}${g.strength === "should" ? " [a preference, not a rule]" : ""}`));
   block("Sections of the Project (kondo project <section> [heading])", b.project.sections.map((s) => `${s.slug} — read when: ${s.when}`));
   return out.join("\n");
 }

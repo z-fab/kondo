@@ -120,42 +120,51 @@ function running(pid) {
   }
 }
 
-// The lock appears with its owner already written (a link to a complete file), so an empty or half-made
-// lock is never seen. Only one process at a time may remove a lock left by a dead one, and it looks
-// again before removing: nobody else can have replaced it in the meantime.
+// The lock appears complete (a link to a finished file) and says who owns it, with a mark no other lock
+// ever had. A lock left by a dead process is removed only by whoever holds the claim for that very mark;
+// the claim of a process that died too is followed by the next one. So a process that was suspended can
+// never remove a lock it did not claim, no matter how late it wakes up.
 function acquire(lock, wait) {
   fs.mkdirSync(path.dirname(lock), { recursive: true });
-  const mine = `${lock}.${process.pid}`;
-  const cleaning = `${lock}.cleaning`;
-  const age = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-  const owner = () => Number(readText(lock) || 0);
-  const abandoned = () => (owner() ? !running(owner()) : age(lock) > 2000);
+  const mark = crypto.randomBytes(8).toString("hex");
+  const mine = `${lock}.${mark}`;
+  const content = `${process.pid} ${mark}\n`;
+  const link = (to) => {
+    try {
+      fs.linkSync(mine, to);
+      return true;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      return false;
+    }
+  };
+  const read = (file) => {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) return null;
+    const [, pid, own] = (stat.isFile() ? readText(file) || "" : "").match(/^(\d+)(?: ([0-9a-f]+))?\s*$/) || [];
+    // Without an owner (a lock of an older kondo, cut short): only its age says something.
+    return { mark: own || `${stat.ino}-${Math.trunc(stat.mtimeMs)}`, pid: Number(pid || 0), alive: pid ? running(Number(pid)) : Date.now() - stat.mtimeMs < 2000 };
+  };
+  const clear = (dead) => {
+    for (let n = 1; n < 50; n += 1) {
+      const claim = `${lock}.dead-${dead.mark}.${n}`;
+      if (link(claim)) {
+        if (read(lock)?.mark === dead.mark) fs.rmSync(lock, { force: true });
+        for (let k = n; k > 0; k -= 1) fs.rmSync(`${lock}.dead-${dead.mark}.${k}`, { force: true });
+        return;
+      }
+      if (read(claim)?.alive !== false) return;
+    }
+  };
   const started = Date.now();
-  fs.writeFileSync(mine, String(process.pid));
+  fs.writeFileSync(mine, content, { flag: "wx" });
   try {
     for (;;) {
-      try {
-        fs.linkSync(mine, lock);
-        return;
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-      }
-      if (abandoned()) {
-        try {
-          fs.mkdirSync(cleaning);
-          try {
-            if (abandoned()) fs.rmSync(lock, { force: true });
-          } finally {
-            fs.rmdirSync(cleaning);
-          }
-          continue;
-        } catch (error) {
-          if (error.code !== "EEXIST") throw error;
-          if (age(cleaning) > 10000) fs.rmSync(cleaning, { recursive: true, force: true });
-        }
-      }
-      if (Date.now() - started > wait) fail(`Another kondo process (pid ${owner() || "?"}) is writing. Try again in a moment.`);
-      pause(25);
+      if (link(lock)) return () => readText(lock) === content && fs.rmSync(lock, { force: true });
+      const held = read(lock);
+      if (held && !held.alive) clear(held);
+      if (Date.now() - started > wait) fail(`Another kondo process (pid ${held?.pid || "?"}) is writing. Try again in a moment.`);
+      if (held) pause(held.alive ? 25 : 2);
     }
   } finally {
     fs.rmSync(mine, { force: true });
@@ -176,9 +185,10 @@ function writeAtomic(file, content) {
 
 export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } = {}, work) {
   const p = paths(repo);
+  let release = () => {};
   if (!dryRun) {
     if (!inside(p.base, p.lock)) fail("Refusing to write outside .kondo/: .kondo/.cache is a link to another place.");
-    acquire(p.lock, wait);
+    release = acquire(p.lock, wait);
   }
   try {
     const writes = new Map();
@@ -214,7 +224,7 @@ export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } 
     }
     return { ...result, ...(dryRun ? { dryRun: true } : {}), files: [...writes.keys()].filter((f) => !inside(p.cache, f)).map((f) => relative(repo, f)) };
   } finally {
-    if (!dryRun) fs.rmSync(p.lock, { force: true });
+    release();
   }
 }
 
