@@ -9,8 +9,9 @@ const need = (code, message) => ({ code, message });
 const some = (list, n = 3) => `${list.slice(0, n).map((x) => `"${x.length > 70 ? `${x.slice(0, 69)}…` : x}"`).join(", ")}${list.length > n ? ` and ${list.length - n} more` : ""}`;
 
 // Everything a definition needs, all at once.
-function definition({ repo, card, design, plan }) {
+function definition({ repo, card, design, plan, input }) {
   const out = [];
+  if (input?.design && input.design !== design.hash) out.push(need("other_design", "the Design changed after it was shown: read the new one and decide again"));
   const open = openQuestions(card);
   if (open.length) out.push(need("open_questions", `${open.length} open question(s): ${some(open.map((q) => q.text))}`));
   out.push(...inStep({ repo, card, design, plan }));

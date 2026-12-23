@@ -233,14 +233,14 @@ function crowd(repo, card, to) {
   return out;
 }
 
-export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accept = [], delivery, supersededBy, ...rest }) {
+export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accept = [], delivery, design, supersededBy, ...rest }) {
   return act(repo, rest, to === "done" ? "approve" : `move-${to}`, ({ tx, actor, now, read }) => {
     if (!STAGES.includes(to)) fail(`Unknown stage "${to}". Stages: ${STAGES.join(", ")}.`);
     const card = read(id);
     const from = card.status;
     const view = load(repo, card, tx.read);
     const points = adjust.map(oneLine).filter(Boolean);
-    const input = { ref, note: supersededBy && !oneLine(why) ? `replaced by ${supersededBy}` : why, adjust: points, accept: accept.map(oneLine), delivery };
+    const input = { ref, note: supersededBy && !oneLine(why) ? `replaced by ${supersededBy}` : why, adjust: points, accept: accept.map(oneLine), delivery, design };
     const missing = evaluate(view, to, input, actor);
     if (supersededBy) {
       if (to !== "archived") missing.push({ code: "superseded", message: "--superseded-by goes with archived" });

@@ -99,8 +99,9 @@ function readCheck(box, kind, issues) {
   const failed = text.match(/\s+—\s+failed:\s*(.*)$/);
   const proof = text.match(/\s+—\s+evidence:\s*(.*)$/);
   // Marks of an older kondo: neither renews a proof here.
-  const old = text.match(/\s+—\s+(?:kept|stale) \(round \d+\).*$/);
+  const old = text.match(/\s+—\s+(?:kept|stale) \(round \d+\):?\s*(.*)$/);
   check.text = text.slice(0, Math.min(...[failed, proof, old].filter(Boolean).map((m) => m.index), text.length)).trim();
+  if (old?.[1] && !check.previous) check.previous = old[1].trim();
   if (failed) Object.assign(check, { state: "failed", result: failed[1].trim() });
   else if (proof && !old) {
     check.proof = parseProof(proof[1]);
@@ -113,7 +114,7 @@ function readCheck(box, kind, issues) {
 
 export function readPlan(card, read = readText) {
   const raw = read(card.files.plan);
-  const empty = { exists: false, doc: null, text: "", seq: 0, updated: "", goal: "", tasks: [], checks: [], tests: [], screens: [], manual: [], manualWhy: "", tryIt: [], issues: [], hash: "" };
+  const empty = { exists: false, doc: null, text: "", seq: 0, updated: "", goal: "", approach: "", tasks: [], checks: [], tests: [], screens: [], manual: [], manualWhy: "", tryIt: [], issues: [], hash: "" };
   if (raw === null) return empty;
   const doc = parseDoc(raw);
   const sections = sectionsOf(doc, PLAN_SECTIONS);
@@ -132,7 +133,7 @@ export function readPlan(card, read = readText) {
     // Written by the agent: the last decision this Plan takes into account.
     seq: number(doc.data.plan_seq),
     updated: isDate(doc.data.updated) ? doc.data.updated : "",
-    goal: prose("goal"), tasks, checks, issues,
+    goal: prose("goal"), approach: prose("approach"), tasks, checks, issues,
     tests: checks.filter((c) => c.kind === "tests"), screens: checks.filter((c) => c.kind === "screens"), manual: checks.filter((c) => c.kind === "manual"),
     manualWhy: prose("manual").split("\n").filter((l) => l.trim() && !/^\s*[-*]\s/.test(l)).join(" ").trim(),
     tryIt: sections.filter((s) => s.key === "try").flatMap((s) => doc.lines.slice(s.start + 1, s.end)).map((l) => l.match(/^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/)?.[1]?.trim()).filter(Boolean),
