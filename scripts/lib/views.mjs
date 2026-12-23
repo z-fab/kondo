@@ -3,7 +3,7 @@ import fs from "node:fs";
 
 import { COLUMNS, clip, daysBetween, isDate, paths, readCard, readCards, readConfig, readText, relative, stageSince, today, transaction } from "./store.mjs";
 import { decisionsOf, notesOf, openQuestions } from "./memory.mjs";
-import { planOpen } from "./docs.mjs";
+import { lastDecision, planOpen } from "./docs.mjs";
 import { deliveryOf } from "./delivery.mjs";
 import { load, missing, notices } from "./gates.mjs";
 import { byRank } from "./actions.mjs";
@@ -144,7 +144,7 @@ export function brief(repo, id) {
     decisions: decisionsOf(card).map((d) => ({ id: d.id, date: d.date, question: d.question, text: d.text, why: d.why, exception: d.exception })),
     notes: notesOf(card).map((x) => ({ id: x.id, date: x.date, text: x.text })),
     design: { file: relative(repo, card.files.design), exists: view.design.exists, uses: view.design.uses },
-    plan: { file: relative(repo, card.files.plan), exists: view.plan.exists, goal: view.plan.goal, open: planOpen(view.plan).map((t) => ({ text: t.text, state: t.state })), tasks: view.plan.tasks.length, checks: view.plan.checks.map((c) => ({ text: c.text, state: c.state })) },
+    plan: { file: relative(repo, card.files.plan), exists: view.plan.exists, seq: view.plan.seq, last: lastDecision(card), goal: view.plan.goal, open: planOpen(view.plan).map((t) => ({ text: t.text, state: t.state })), tasks: view.plan.tasks.length, checks: view.plan.checks.map((c) => ({ text: c.text, state: c.state })) },
     links: linked, project: { goal: project.goal, guidelines: guidelinesFor(project, { area: card.area, uses: view.design.uses }).map((g) => ({ id: g.id, text: g.text, strength: g.strength })), sections: project.sections },
   };
 }
@@ -163,7 +163,7 @@ export function briefText(b) {
   block("Open questions", b.questions.map((q) => `${q.id ? `^${q.id} ` : ""}${q.text}${q.options.length ? ` [${q.options.join(" | ")}]` : ""}`));
   block("Decisions", b.decisions.map((d) => `${d.id ? `^${d.id} ` : ""}${d.question ? `${d.question} → ` : ""}${d.text}${d.why ? ` (why: ${d.why})` : ""}${d.exception ? ` [exception to ${d.exception}]` : ""}`));
   block(`Notes${b.notes.length > 8 ? ` (last 8 of ${b.notes.length})` : ""}`, b.notes.slice(-8).map((n) => `${n.id ? `^${n.id} ` : ""}${n.text}`));
-  block("Files", [b.design.exists ? b.design.file : `${b.design.file} (not written)`, b.plan.exists ? b.plan.file : `${b.plan.file} (not written)`]);
+  block("Files", [b.design.exists ? b.design.file : `${b.design.file} (not written)`, `${b.plan.file}${b.plan.exists ? "" : " (not written)"}${b.plan.last && b.plan.seq !== b.plan.last ? ` — with all the decisions above taken into account, its plan_seq is ${b.plan.last}` : ""}`]);
   block(`Open tasks (${b.plan.open.length} of ${b.plan.tasks})`, b.plan.open.map((t) => `${t.state === "doing" ? "[doing] " : ""}${t.text}`));
   block("Linked cards", b.links.flatMap((l) => [`${l.how} ${l.id} (${l.stage}) — ${l.title}`, ...l.decisions.map((d) => `  ^${d.id} ${clip(d.text, 160)}`)]));
   if (b.project.goal) out.push("", `Project: ${clip(b.project.goal, 300)}`);

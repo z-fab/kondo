@@ -5,7 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { paths, readCard } from "../lib/store.mjs";
+import { leaves, paths, readCard } from "../lib/store.mjs";
 import { boardData, boardFile, page, writeBoard } from "../lib/board.mjs";
 import { startServer } from "../lib/server.mjs";
 import { ask, moveCard, note, setCard } from "../lib/actions.mjs";
@@ -343,6 +343,11 @@ test("a document that is a link out of .kondo/ is not read, and check says so", 
   assert.equal(JSON.stringify(checkProject(repo)).match(/"outside"/g).length, 2);
 });
 
+test("the way out of a folder is seen in every form", () => {
+  for (const rel of ["..", path.join("..", "x"), ".cache", path.join("a", ".b"), path.resolve("/other")]) assert.ok(leaves(rel), rel);
+  assert.ok(!leaves(path.join("cards", "a", "design.md")));
+});
+
 test("a page that does not know the secret address finds nothing", async (t_) => {
   const repo = full(t_);
   const s = await live(t_, repo);
@@ -415,4 +420,19 @@ test("an idea shows the cards that speak of the same subject", (t_) => {
   draw(repo);
   assert.deepEqual(ui.similar(ui.S.by.get("one")).map((c) => c.id), ["two"]);
   assert.deepEqual(ui.similar(ui.S.by.get("empty")), []);
+});
+
+test("a Plan that cannot be read does not count as nothing pending", (t_) => {
+  const repo = full(t_);
+  const { delivery } = boardData(repo).cards.find((c) => c.id === "given");
+  const plan = planOf(repo, "given");
+  fs.renameSync(plan, path.join(repo, "moved.md"));
+  fs.symlinkSync(path.join(repo, "moved.md"), plan);
+  assert.throws(() => moveCard(repo, { id: "given", to: "done", delivery: delivery.id, userSaid: "ok" }), /cannot be read/);
+});
+
+test("an empty list of delivered files proves nothing", (t_) => {
+  const repo = full(t_);
+  putCard(repo, "none", { status: "review", fields: { delivery: "checkout", checkout_hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", checkout_paths: "[]" }, design: "It does this.\n", plan: DONE });
+  assert.ok(boardData(repo).cards.find((c) => c.id === "none").delivery.changed);
 });

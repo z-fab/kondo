@@ -198,7 +198,7 @@ export function pickQuestion(card, which) {
     return open[0];
   }
   const key = String(which).trim();
-  const found = open.find((q) => q.id && q.id === key.replace(/^\^/, "")) || open.find((q) => q.text === key) || (/^\d+$/.test(key) ? open[Number(key) - 1] : null);
+  const found = open.find((q) => q.id && q.id === key.replace(/^\^/, "")) || (/^\d+$/.test(key) ? open[Number(key) - 1] : open.find((q) => q.text === key));
   if (found) return found;
   const close = open.filter((q) => fold(q.text).includes(fold(key)));
   if (close.length !== 1) fail(`${close.length || "No"} open question(s) match "${clip(key, 60)}".`);

@@ -1,5 +1,28 @@
 # kondo plugin changelog
 
+## 3.0.0
+
+A smaller kondo: 13 commands instead of 38, instructions under 8 KB instead of 45 KB, and a board made for reading, answering and approving. It reads the records of 1.x and 2.x as they are; a card is written in the new form only when something changes in it, and only in the lines that change.
+
+**Changed**
+
+- **Commands:** `init`, `status`, `brief`, `recall`, `project`, `new`, `set`, `ask`, `answer`, `note`, `move`, `check`, `board`. An old command says what to use now.
+- **Design and Plan are edited as files**, and `check <id>` lists everything a card needs for its next stage, with the same rules as `move` and the board. The Design covers a decision by citing its id.
+- **Ready is the queue the user approved.** The approval belongs to that Design: a new decision that changes it sends the card back to Shaping. "Go ahead and build it" takes a card from Shaping to Building.
+- **A delivery has an identity.** The user approves the delivery they saw; if the code or the Plan changes, the approval does not hold. What has no proof is accepted item by item. A failed check cannot be delivered.
+- **Done does not reopen.** A new request is a new card that follows it.
+- **Two kinds of memory:** decisions (the user's, with their words) and notes (the agent's). The inbox is gone; older kinds are read as notes.
+- **The Project has a short index** (goal, audience, guidelines, sections with "read when") and sections read by excerpt. The files of 2.x are read as sections until the first change.
+- **Limits of work in progress only warn.** A card without change for 14 days in Shaping or Ready asks for a choice: resume, pause (with a date or a condition) or archive.
+- **The board** has one layout for every stage, with "Your turn" above the tabs, a side panel "Where we are", search, tables, images and flowcharts, in English or Portuguese. Its address changes at each start.
+- **Hooks:** the start of a session no longer calls Git and always says something; the Stop hook is gone.
+
+**Removed**
+
+- The Library, personas, journeys, the Definition of done file, CSS lint, `focus`, `merge`, the prose check of the glossary and the pre-commit hook. Their files stay where they are and are not changed.
+
+**Going back to 2.4.5:** install it again. A card that 3.0 wrote is still read by 2.4.5, without the approvals and delivery numbers that only 3.0 knows.
+
 ## 2.4.5
 
 - **A commit delivery no longer fails because another session shares the checkout:** tests and Definition of done rows were proven on a fingerprint of the whole checkout, so files of other work left uncommitted never matched the commit and the delivery was refused (while the board said only the persona row was pending). Each piece of evidence now also records the checkout as HEAD plus its changed files; at a commit delivery it still covers the commit when every file that differs lies outside the card's own changes since Building started. Those files are named in the delivery's Log line. A card file that changed after the evidence still refuses it, and evidence recorded before 2.4.5 keeps the strict comparison. With no change of the card between its base and the commit, a directory where HEAD has a file, or the base not under the commit, the strict comparison also applies; submodule changes count.

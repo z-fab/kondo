@@ -81,7 +81,13 @@ export function assertId(id) {
 function realTarget(target) {
   const missing = [];
   let cursor = path.resolve(target);
-  while (!fs.existsSync(cursor)) {
+  for (;;) {
+    // Asked once: a file (the lock of another process) may be gone between two questions.
+    try {
+      return path.join(fs.realpathSync(cursor), ...missing);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
     // A link to a file that does not exist yet would be created at the other end.
     if (fs.lstatSync(cursor, { throwIfNoEntry: false })?.isSymbolicLink()) fail(`Refusing to follow a broken link: ${cursor}`);
     const parent = path.dirname(cursor);
@@ -89,7 +95,7 @@ function realTarget(target) {
     missing.unshift(path.basename(cursor));
     cursor = parent;
   }
-  return path.join(fs.realpathSync(cursor), ...missing);
+  return path.resolve(target);
 }
 
 export function inside(base, target) {
@@ -98,14 +104,15 @@ export function inside(base, target) {
 }
 
 // A document of .kondo/ that is really somewhere else (a link out, or into a hidden folder) is not read.
+// A path relative to .kondo/ that leaves it ("..", or another disk) or enters a hidden folder.
+export const leaves = (rel) => path.isAbsolute(rel) || rel.split(path.sep).some((p) => p.startsWith("."));
 export function astray(file) {
   const at = path.resolve(file).lastIndexOf(`${path.sep}.kondo${path.sep}`);
   if (at < 0) return false;
   const base = path.resolve(file).slice(0, at + 7);
-  const hidden = (rel) => rel.split(path.sep).some((p) => p.startsWith("."));
-  if (hidden(path.relative(base, path.resolve(file)))) return false;
+  if (leaves(path.relative(base, path.resolve(file)))) return false;
   try {
-    return hidden(path.relative(fs.realpathSync.native(base), fs.realpathSync.native(file)));
+    return leaves(path.relative(fs.realpathSync.native(base), fs.realpathSync.native(file)));
   } catch {
     return false;
   }

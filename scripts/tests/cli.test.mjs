@@ -190,3 +190,34 @@ test("status with 80 cards in a Git repository takes less than half a second", (
   }).sort((a, b) => a - b);
   assert.ok(times[5] < 500, `median ${Math.round(times[5])} ms`);
 });
+
+// --- The documents say what the code does ---------------------------------------------------------
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const doc = (name) => fs.readFileSync(path.join(ROOT, name), "utf8");
+
+test("the skill fits in 8 KB, lists every command and names only options that exist", () => {
+  const skill = doc("skills/kondo/SKILL.md");
+  assert.ok(Buffer.byteLength(skill) <= 8192);
+  const table = skill.slice(skill.indexOf("## Commands"), skill.indexOf("## Ending"));
+  assert.deepEqual([...table.matchAll(/`([a-z]+)`/g)].map((m) => m[1]).sort(), Object.keys(COMMANDS).sort());
+  const known = new Set(["repo", "json", "help", ...Object.values(COMMANDS).flatMap((c) => Object.keys(c.options))]);
+  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "README.md"]) for (const m of doc(name).replace(/^(claude|codex|agent|agy|git|node) .*$/gm, "").matchAll(/(?<![\w-])--([a-z][a-z-]+)/g)) if (!["scope", "test"].includes(m[1])) assert.ok(known.has(m[1]), `${name}: --${m[1]}`);
+});
+
+test("the first card of the README runs from the start to Done", (t) => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "kondo-readme-")));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const script = doc("README.md").match(/## Your first card[\s\S]*?```bash\n([\s\S]*?)```/)[1].replace(/^alias .*$/m, `kondo() { "${process.execPath}" "${KONDO}" "$@"; }`);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+  const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], { cwd: repo, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readCard(repo, "open-reading").stage, "done");
+});
+
+test("every manifest has the same version, and the changelog starts with it", () => {
+  const files = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json", ".antigravity-plugin/plugin.json"].map((f) => JSON.parse(doc(f)).version);
+  const markets = [".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"].map((f) => JSON.parse(doc(f)).plugins[0].version);
+  assert.equal(new Set([...files, ...markets]).size, 1);
+  assert.equal(doc("CHANGELOG.md").match(/^## (\S+)/m)[1], files[0]);
+});

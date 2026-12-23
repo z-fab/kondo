@@ -1,6 +1,6 @@
 // The passages between stages: which exist, what each one needs and whose decision it is. This table is
 // the only place with these rules; move, check and the board all read it.
-import { needsUser } from "./store.mjs";
+import { astray, needsUser } from "./store.mjs";
 import { openQuestions } from "./memory.mjs";
 import { lastDecision, planBehind, planOpen, readDesign, readPlan } from "./docs.mjs";
 import { cleanRef, deliveryOf, refProblem } from "./delivery.mjs";
@@ -66,6 +66,8 @@ function delivered({ repo, card, design, plan, input }) {
 function approval({ repo, card, plan, input, files }) {
   const now = deliveryOf(repo, card, plan, { checkFiles: files !== false });
   const out = [];
+  // An unread Plan has no pending item, and that is not the same as nothing pending.
+  if (astray(card.files.plan)) out.push(need("plan_outside", "the Plan is a link to a file outside .kondo/ and cannot be read"));
   if (!card.delivery) out.push(need("no_delivery", "the card has no delivery to approve: return it to building and deliver it"));
   if (now.changed) out.push(need("delivery_changed", `${now.changed} after the delivery ${now.id}: deliver it again (kondo move ${card.id} review --ref ...) and ask the user for a new approval`));
   const failed = now.pending.filter((p) => p.state === "failed");

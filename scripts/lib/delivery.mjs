@@ -118,7 +118,7 @@ export const storedPaths = (data) => {
 export function checkoutChanged(repo, card) {
   if (card.delivery !== "checkout" || !card.doc.data.checkout_hash) return false;
   const list = storedPaths(card.doc.data);
-  if (!list) return true; // delivered before 1.1, without the list of files: nothing to compare with
+  if (!list?.length) return true; // no list of files (before 1.1), so nothing to compare with
   try {
     return fingerprint(repo, list) !== card.doc.data.checkout_hash;
   } catch {

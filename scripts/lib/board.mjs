@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { fail, inside, paths, readAreas, readCards, readConfig, readText, relative, scan, sha, stageSince, today } from "./store.mjs";
+import { fail, inside, leaves, paths, readAreas, readCards, readConfig, readText, relative, scan, sha, stageSince, today } from "./store.mjs";
 import { live, memoryOf, openQuestions } from "./memory.mjs";
 import { linksIn } from "./docs.mjs";
 import { deliveryOf } from "./delivery.mjs";
@@ -29,7 +29,7 @@ export const isImage = (bytes, type) => Boolean(SIGNATURES[type]?.test(bytes.sub
 export function boardFile(repo, rel) {
   const base = paths(repo).base;
   const file = path.resolve(base, rel);
-  const outside = (p) => !p || path.isAbsolute(p) || p.split(path.sep).some((x) => x.startsWith("."));
+  const outside = (p) => !p || leaves(p);
   try {
     if (outside(path.relative(base, file)) || outside(path.relative(fs.realpathSync(base), fs.realpathSync(file)))) return "";
     return fs.statSync(file).isFile() ? file : "";

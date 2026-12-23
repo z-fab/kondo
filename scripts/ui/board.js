@@ -125,7 +125,7 @@ function read() {
 
 let opener = null;
 function open(id, tab = "overview") {
-  quiet = 0;
+  hush();
   if (!S.card) opener = { id, at: document.activeElement?.closest("#where") ? "where" : "main" };
   Object.assign(S, { card: id, tab: tab || "overview", where: false, all: {} });
   $("dialog").close();
@@ -136,6 +136,7 @@ function open(id, tab = "overview") {
 }
 function close() {
   const id = S.card;
+  hush();
   S.card = "";
   go();
   draw();
@@ -150,6 +151,7 @@ let clock;
 const hush = () => document.querySelectorAll(".toast").forEach((e) => (e.innerHTML = ""));
 function toast(text, bad = false) {
   clearTimeout(clock);
+  if ($("dialog").open && $("derr")) return problem(text);
   // While a dialog is open the page behind it is silent: the message goes inside.
   const box = $("sheet").open ? $("sheet").querySelector(".toast") : $("toast");
   hush();
@@ -179,6 +181,8 @@ const tell = (text) => ask(t("Say it in the chat"), `<p>${esc(t("This is a copy 
 let busy = false;
 // Right after a decision the next button may be under the same finger: a double click must not decide twice.
 let quiet = 0;
+let last = { x: -99, y: -99 };
+const again = (e) => e.detail > 0 && performance.now() < quiet && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 12;
 const DECIDES = new Set(["decide", "approve", "changes", "answer", "own", "mark", "accept", "resume", "back"]);
 async function act(action, fields, { message = "", chat = "" } = {}) {
   if (!S.model.live) return tell(chat), false;
@@ -227,6 +231,7 @@ async function sendAnswer(c, key, text) {
   if (!answer) {
     const input = document.querySelector(`#card [name="${css(`a-${key}`)}"]`);
     input?.setAttribute("aria-invalid", "true");
+    input?.setAttribute("aria-describedby", "note");
     input?.focus();
     return toast(t("Write the answer first."), true);
   }
@@ -394,7 +399,10 @@ document.addEventListener("click", (e) => {
     draw("card");
     document.querySelector(".wherebtn").setAttribute("aria-expanded", "false");
   }
-  if (el && DECIDES.has(el.dataset.act) && performance.now() < quiet) return e.preventDefault();
+  if (el && DECIDES.has(el.dataset.act)) {
+    if (again(e)) return e.preventDefault();
+    last = { x: e.clientX, y: e.clientY };
+  }
   if (el && el.tagName !== "FORM" && el.dataset.act !== "own" && el.tagName !== "SELECT") DO[el.dataset.act]?.({ ...el.dataset }, el);
   else if (e.target === $("sheet")) close();
   else if (e.target === $("dialog") && performance.now() > opened + 500) $("dialog").close();
