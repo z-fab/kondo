@@ -3,7 +3,8 @@
 import { KondoError, STAGES, actorOf, addLog, appendTo, assertId, assertReady, attribution, cardFiles, clip, docText, fail, isDate, needsUser, newCardDoc, oneLine, parseDoc, paths, readAreas, readCard, readCards, readConfig, readText, relative, setField, today, transaction, writeCard } from "./store.mjs";
 import { addDecision, addNote, addQuestion, answerQuestion, parseMemory, readWitness, recall, tampered } from "./memory.mjs";
 import { PLAN_SECTIONS, readDesign, readPlan } from "./docs.mjs";
-import { atHead, changedPaths, cleanRef, deliveryOf, fingerprint, identity, refProblem } from "./delivery.mjs";
+import { atHead, changedPaths, cleanRef, deliveryOf, fingerprint, identity, isSubmodule, refProblem, storedPaths } from "./delivery.mjs";
+import { readProject } from "./project.mjs";
 import { designOk, evaluate, load, notices, passage } from "./gates.mjs";
 
 const PLAN = { aliases: PLAN_SECTIONS, titles: { tasks: "Tasks" }, order: ["goal", "approach", "tasks", "previous", "tests", "manual", "screens", "try"] };
@@ -25,7 +26,8 @@ const open = (card, what) => {
   if (card.status === "archived") fail(`"${card.id}" is archived. Bring it back first: kondo move ${card.id} shaping --user-said "..."`);
 };
 
-// A decision that may change an approved Design takes the approval away.
+// A decision that may change an approved Design takes the approval away, on a paused card too: the pause
+// stays, and the card waits in shaping.
 function afterDecision(card, noDesign, now) {
   if (card.status !== "ready" || noDesign) return "";
   addLog(card, `ready -> shaping by=agent via=cli — a new decision changes the approved Design`, { now });
@@ -69,7 +71,7 @@ function checkArea(repo, slug) {
   if (!found || found.retired) fail(`There is no area "${slug}" in use. Areas are lines of .kondo/areas.md${areas.length ? `: ${areas.filter((a) => !a.retired).map((a) => a.slug).join(", ")}` : ""}.`);
 }
 
-export function createCard(repo, { id, title, summary = "", area = "", milestone = "", follows = [], related = [], text = "", ...options }) {
+export function createCard(repo, { id, title, summary = "", area = "", milestone = "", follows = [], related = [], ...options }) {
   return act(repo, options, "new", ({ tx, actor, now }) => {
     assertId(id);
     if (["new", "all", "merged", "refs"].includes(id)) fail(`"${id}" is a reserved name.`);
@@ -81,7 +83,6 @@ export function createCard(repo, { id, title, summary = "", area = "", milestone
     checkLinks(repo, id, { follows, related });
     const doc = newCardDoc({ id, title: name, summary: oneLine(summary), status: "idea", rank: "", ...(area ? { area } : {}), milestone: oneLine(milestone), delivery: "", next: "", blocked: "",
       ...(follows.length ? { follows } : {}), ...(related.length ? { related } : {}), created_at: today(now), updated_at: today(now) });
-    if (String(text).trim()) doc.lines.push("", ...String(text).trim().replace(/\r\n/g, "\n").split("\n"), "");
     const card = { id, doc, files: cardFiles(repo, id), log: [] };
     addLog(card, `new -> idea ${attribution(actor)}`, { now });
     writeCard(tx, repo, card, { now });
@@ -163,7 +164,7 @@ export function setCard(repo, { id, follows = [], related = [], unlink = [], pau
       const ref = cleanRef(/^commit:/i.test(commit) ? commit : `commit:${commit}`);
       const problem = refProblem(repo, ref);
       if (problem) fail(problem);
-      const list = [card.doc.data.checkout_paths || []].flat().filter((x) => x && x !== "[]");
+      const list = storedPaths(card.doc.data) || [];
       if (!list.length || fingerprint(repo, list, ref.slice(7)) !== card.doc.data.checkout_hash) fail(`${ref} does not hold the files as they were delivered.`);
       set("delivery_commit", ref);
     }
@@ -187,8 +188,8 @@ export function answer(repo, { id, question, answer: text, why, noDesign, source
   return act(repo, rest, "answer", ({ tx, actor, now, read }) => {
     const card = read(id);
     open(card, "answers");
-    const out = answerQuestion(repo, tx, card, { question, answer: text, why, noDesign, source, actor, now });
     if (source) trusted(repo, card, source);
+    const out = answerQuestion(repo, tx, card, { question, answer: text, why, noDesign, source, actor, now });
     const moved = afterDecision(card, noDesign, now);
     writeCard(tx, repo, card, { now });
     return { id, ...out, message: `Answered on "${id}" (^${out.memoryId}).${moved}` };
@@ -200,8 +201,12 @@ export function note(repo, { id, text, decision = false, why, replaces, noDesign
     const card = read(id);
     if (decision) open(card, "decisions");
     else if (why || noDesign || source || exception) fail("--why, --source, --exception and --no-design-change go with --decision.");
-    const out = decision ? addDecision(repo, tx, card, { text, why, replaces, noDesign, source, exception, actor, now }) : addNote(repo, tx, card, { text, replaces, actor, now });
     if (source) trusted(repo, card, source);
+    if (exception) {
+      const known = readProject(repo).guidelines.map((g) => g.id).filter(Boolean);
+      if (!known.includes(String(exception).replace(/^\^/, ""))) fail(`There is no guideline ${exception} in the Project (kondo project lists them).`);
+    }
+    const out = decision ? addDecision(repo, tx, card, { text, why, replaces, noDesign, source, exception, actor, now }) : addNote(repo, tx, card, { text, replaces, actor, now });
     const moved = decision ? afterDecision(card, noDesign, now) : "";
     writeCard(tx, repo, card, { now });
     return { id, ...out, message: `${decision ? "Decision" : "Note"} ^${out.memoryId} on "${id}".${moved}` };
@@ -254,7 +259,9 @@ export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accep
     if (to === "shaping") setField(card.doc, "design_ok", undefined);
     if (to === "review") {
       const clean = cleanRef(ref);
-      const files = clean === "checkout" ? changedPaths(repo) : null;
+      const all = clean === "checkout" ? changedPaths(repo) : null;
+      const files = all && all.filter((f) => !isSubmodule(repo, f));
+      if (files && files.length < all.length) warnings.push(`not covered by this delivery: ${all.filter((f) => !files.includes(f)).join(", ")} (a submodule is delivered by its own commit)`);
       if (files && !files.length) fail("The checkout has no change to deliver. Use --ref commit:<sha> for work that is already committed.");
       card.delivery = clean;
       setField(card.doc, "delivery", clean);
@@ -321,9 +328,9 @@ export function readSteps(repo, id, key) {
     return [];
   }
 }
-export function markStep(repo, { id, step, done = true }) {
+export function markStep(repo, { id, step, done = true, dryRun = false }) {
   assertReady(repo);
-  return transaction(repo, {}, (tx) => {
+  return transaction(repo, { dryRun }, (tx) => {
     const card = readCard(repo, id, tx.read);
     const key = stepsKey(card, readDesign(repo, card), readPlan(card), repo);
     const name = oneLine(step);

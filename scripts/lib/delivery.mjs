@@ -83,6 +83,9 @@ function entryOf(repo, name, algorithm) {
   return [mode, crypto.createHash(algorithm).update(`blob ${content.length}\0`).update(content).digest("hex")];
 }
 
+// A submodule is a folder here and its files are not in the fingerprint.
+export const isSubmodule = (repo, name) => Boolean(fs.lstatSync(path.join(repo, name), { throwIfNoEntry: false })?.isDirectory());
+
 // Same digest as kondo 1.1 to 2.4.5, so a delivery already waiting for review keeps its proof.
 export function fingerprint(repo, list, revision = "") {
   const algorithm = (git(repo, ["rev-parse", "--show-object-format"]) || "sha1").trim();
@@ -101,7 +104,7 @@ export function fingerprint(repo, list, revision = "") {
   return digest.digest("hex");
 }
 
-const storedPaths = (data) => {
+export const storedPaths = (data) => {
   const raw = data.checkout_paths;
   if (Array.isArray(raw)) return raw;
   if (!raw) return null;

@@ -1,0 +1,297 @@
+// The Project: what holds for every card. index.md is short and always read (goal, audience, guidelines and
+// the list of sections with "read when"); each section is a file, read by excerpt when a card needs it.
+// A project of an older kondo has no index.md: the index is put together from its files at each reading
+// and only written when someone changes the Project.
+import fs from "node:fs";
+import path from "node:path";
+import { SLUG, actorOf, anchor, assertReady, docText, fail, fences, needsUser, oneLine, parseDoc, paths, readConfig, readText, relative, sectionsOf, today, transaction } from "./store.mjs";
+import { formatMemory, newId, parseMemory } from "./memory.mjs";
+
+const INDEX = {
+  goal: "goal", objetivo: "goal", audience: "audience", publico: "audience", "for-whom": "audience", "para-quem": "audience",
+  guidelines: "guidelines", diretrizes: "guidelines", sections: "sections", secoes: "sections",
+};
+const TITLES = {
+  en: { goal: "Goal", audience: "Audience", guidelines: "Guidelines", sections: "Sections", when: "read when" },
+  pt: { goal: "Objetivo", audience: "Público", guidelines: "Diretrizes", sections: "Seções", when: "ler quando" },
+};
+// The files of an older kondo that still hold something to read, and when to read each.
+const OLD = {
+  architecture: { en: ["Architecture", "creating a module, a file or an integration"], pt: ["Arquitetura", "criar módulo, arquivo ou integração"] },
+  glossary: { en: ["Glossary", "naming something in the product or in a text"], pt: ["Glossário", "dar nome a algo no produto ou num texto"] },
+  overview: { en: ["Scope", "deciding whether something belongs to the product"], pt: ["Escopo", "decidir se algo faz parte do produto"] },
+  rules: { en: ["Guidelines by area", "working in an area with its own guidelines"], pt: ["Diretrizes por área", "mexer numa área com diretrizes próprias"] },
+  practices: { en: ["Development practices", "changing code"], pt: ["Práticas de desenvolvimento", "mudar código"] },
+  personas: { en: ["Personas", "thinking about who uses the product"], pt: ["Personas", "pensar em quem usa o produto"] },
+};
+
+const langOf = (repo) => (readConfig(repo).lang === "pt" ? "pt" : "en");
+const indexFile = (repo) => path.join(paths(repo).project, "index.md");
+const body = (doc, s) => doc.lines.slice(s.start + 1, s.end).join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
+const sectionText = (doc, aliases, key) => sectionsOf(doc, aliases).filter((s) => s.key === key).map((s) => body(doc, s)).filter(Boolean).join("\n\n");
+
+// "- r577 · must · active · scope: all — text", with its from/said line below.
+function oldRules(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  return lines.flatMap((line, i) => {
+    const m = line.match(/^- ([a-z][a-z0-9]{2,7}) · (must|should) · active · scope:\s*(.+?)\s+—\s+(.+)$/);
+    if (!m || /^k\d\d$/.test(m[1])) return [];
+    let said = "";
+    for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j += 1) {
+      const q = lines[j].match(/said:\s*("(?:[^"\\]|\\.)*")/);
+      if (q) {
+        try {
+          said = JSON.parse(q[1]);
+        } catch {
+          said = q[1].slice(1, -1);
+        }
+      }
+    }
+    return [{ id: m[1], strength: m[2], scope: m[3].split(",").map((s) => s.trim()), text: m[4].trim(), quote: said, by: "user", section: "" }];
+  });
+}
+
+const empty = (text) => !String(text || "").replace(/<!--[\s\S]*?-->/g, "").split("\n").some((l) => l.trim() && !/^#/.test(l));
+
+function guidelinesIn(text, section = "") {
+  const doc = parseDoc(text || "");
+  const fenced = fences(doc.lines);
+  return sectionsOf(doc, INDEX).filter((s) => s.key === "guidelines").flatMap((s) => doc.lines.slice(s.start + 1, s.end)
+    .map((l, k) => (fenced[s.start + 1 + k] ? null : l.match(/^\s*[-*]\s+(.+?)\s*$/)?.[1])).filter(Boolean)
+    .map((raw) => ({ ...parseMemory(raw), section, strength: "must", scope: ["all"] })).filter((g) => !g.replacedBy && !g.raw.startsWith("~~")));
+}
+
+export function readProject(repo) {
+  const p = paths(repo);
+  const lang = langOf(repo);
+  const text = readText(indexFile(repo));
+  const at = (name) => readText(path.join(p.project, `${name}.md`));
+  if (text === null) {
+    const overview = parseDoc(at("overview") || "");
+    const rules = [...oldRules(at("rules")), ...oldRules(at("practices"))];
+    const sections = Object.entries(OLD).filter(([slug]) => {
+      if (slug === "rules") return rules.some((r) => !r.scope.includes("all"));
+      if (slug === "practices") return oldRules(at("practices")).length > 0;
+      if (slug === "overview") return ["in-scope", "out-of-scope", "success", "dentro-do-escopo", "fora-do-escopo", "sucesso"].some((k) => sectionText(overview, { [k]: "x" }, "x"));
+      return !empty(at(slug));
+    }).map(([slug, words]) => ({ slug, title: words[lang][0], when: words[lang][1], file: relative(repo, path.join(p.project, `${slug}.md`)), exists: true }));
+    return {
+      lang, exists: false, goal: sectionText(overview, INDEX, "goal"), audience: sectionText(overview, INDEX, "audience"),
+      guidelines: rules, sections, unlisted: [], empty: !rules.length && !sections.length && !sectionText(overview, INDEX, "goal"),
+    };
+  }
+  const doc = parseDoc(text);
+  const sections = sectionsOf(doc, INDEX).filter((s) => s.key === "sections").flatMap((s) => doc.lines.slice(s.start + 1, s.end)).flatMap((l) => {
+    const m = l.match(/^\s*[-*]\s+\[([^\]]+)\]\(([a-z0-9][a-z0-9-]*)\.md\)\s*(?:—\s*(?:read when|ler quando)?\s*:?\s*(.*))?$/i);
+    return m ? [{ slug: m[2], title: m[1], when: (m[3] || "").trim(), file: relative(repo, path.join(p.project, `${m[2]}.md`)), exists: at(m[2]) !== null }] : [];
+  });
+  const listed = new Set(sections.map((s) => s.slug));
+  let files = [];
+  try {
+    files = fs.readdirSync(p.project).filter((f) => /^[a-z0-9][a-z0-9-]*\.md$/.test(f)).map((f) => f.slice(0, -3));
+  } catch {
+    /* no folder */
+  }
+  return {
+    lang, exists: true, goal: sectionText(doc, INDEX, "goal"), audience: sectionText(doc, INDEX, "audience"),
+    guidelines: [...guidelinesIn(text), ...sections.flatMap((s) => guidelinesIn(at(s.slug), s.slug))],
+    sections, unlisted: files.filter((f) => f !== "index" && !listed.has(f) && !(f in OLD)), empty: false,
+  };
+}
+
+// The guidelines that hold for a card: the general ones and those of its area or of the sections it uses.
+export const guidelinesFor = (project, { area = "", uses = [] } = {}) => project.guidelines.filter((g) => (g.section
+  ? uses.some((u) => u.split("#")[0] === g.section) : g.scope.includes("all") || (area && g.scope.includes(area))));
+
+// One section, or one heading of it. Without a heading, a long section gives its list of headings.
+export function readSection(repo, slug, heading = "", { full = false } = {}) {
+  const project = readProject(repo);
+  const found = project.sections.find((s) => s.slug === slug || anchor(s.title) === anchor(slug));
+  if (!found) fail(`There is no section "${slug}".${project.sections.length ? ` Sections: ${project.sections.map((s) => s.slug).join(", ")}.` : ""}`, { code: "not_found" });
+  const text = readText(path.join(paths(repo).project, `${found.slug}.md`));
+  if (text === null) fail(`The section "${found.slug}" is in the index, but ${found.file} does not exist.`);
+  const doc = parseDoc(text);
+  const fenced = fences(doc.lines);
+  const heads = doc.lines.flatMap((l, i) => {
+    const m = i >= doc.head && !fenced[i] && l.match(/^(#{2,4})\s+(.+?)\s*#*\s*$/);
+    return m ? [{ at: i, level: m[1].length, title: m[2] }] : [];
+  });
+  if (heading) {
+    const want = anchor(heading);
+    const at = heads.findIndex((h) => anchor(h.title) === want);
+    if (at < 0) fail(`"${found.slug}" has no heading "${heading}". It has: ${heads.map((h) => h.title).join(", ") || "none"}.`, { code: "not_found" });
+    const end = heads.slice(at + 1).find((h) => h.level <= heads[at].level)?.at ?? doc.lines.length;
+    return { ...found, heading: heads[at].title, text: doc.lines.slice(heads[at].at, end).join("\n").trim(), headings: [] };
+  }
+  const all = doc.lines.slice(doc.head).join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
+  const long = !full && all.length > 3000 && heads.length > 1;
+  return { ...found, heading: "", text: long ? doc.lines.slice(doc.head, heads[0].at).join("\n").replace(/<!--[\s\S]*?-->/g, "").trim() : all, headings: long ? heads.filter((h) => h.level === 2).map((h) => h.title) : [] };
+}
+
+// A "uses" entry of a Design ("architecture" or "architecture#Data") that points nowhere.
+export function badUses(repo, uses) {
+  return uses.filter((u) => {
+    const [slug, ...rest] = u.split("#");
+    try {
+      readSection(repo, slug, rest.join("#"));
+      return false;
+    } catch {
+      return true;
+    }
+  });
+}
+
+// --- Changing the Project ------------------------------------------------------------------------
+
+function render(project) {
+  const t = TITLES[project.lang];
+  return ["# Project", "", `## ${t.goal}`, project.goal, "", `## ${t.audience}`, project.audience, "", `## ${t.guidelines}`,
+    ...project.guidelines.filter((g) => !g.section && g.scope.includes("all")).map((g) => `- ${formatMemory({ date: g.date || today(), kind: "guideline", text: g.text, actor: { by: "user", via: g.via || "chat", quote: g.quote }, id: g.id })}`),
+    "", `## ${t.sections}`, ...project.sections.map((s) => `- [${s.title}](${s.slug}.md) — ${t.when}: ${s.when}`), ""].join("\n");
+}
+
+export const emptyIndex = (lang) => render({ lang: lang === "pt" ? "pt" : "en", goal: "", audience: "", guidelines: [], sections: [] });
+
+export function changeProject(repo, { goal, audience, guideline, section = "", replaces, retire, newSection, title, when, via = "cli", userSaid, dryRun = false, now = new Date() }) {
+  assertReady(repo);
+  const actor = actorOf({ via, userSaid });
+  const wants = [goal, audience, guideline, retire, newSection].filter((x) => x !== undefined);
+  if (!wants.length) fail("Nothing to change.");
+  if (actor.by !== "user") fail(needsUser("What holds for the whole project"));
+  return transaction(repo, { dryRun }, (tx) => {
+    const project = readProject(repo);
+    const doc = parseDoc(tx.read(indexFile(repo)) ?? render(project));
+    const names = TITLES[project.lang];
+    const done = [];
+    let created = "";
+    const place = (key) => {
+      const s = sectionsOf(doc, INDEX).find((x) => x.key === key);
+      if (s) return s;
+      doc.lines.push(`## ${names[key]}`, "");
+      return sectionsOf(doc, INDEX).find((x) => x.key === key);
+    };
+    const add = (target, key, line) => {
+      const s = key === "own" ? target : place(key);
+      let end = s.end;
+      while (end > s.start + 1 && !doc.lines[end - 1].trim()) end -= 1;
+      doc.lines.splice(end, 0, line);
+    };
+    for (const [key, value] of [["goal", goal], ["audience", audience]]) {
+      if (value === undefined) continue;
+      const clean = String(value).trim();
+      if (!clean || clean.length > 1200) fail(`The ${key} needs from 1 to 1,200 characters.`);
+      if (/^#{1,2}\s/m.test(clean)) fail(`The ${key} cannot have headings.`);
+      const s = place(key);
+      doc.lines.splice(s.start + 1, s.end - s.start - 1, ...clean.split(/\r?\n/), "");
+      done.push(key);
+    }
+    if (newSection !== undefined) {
+      if (!SLUG.test(newSection) || newSection === "index") fail(`Invalid section name "${newSection}". Use lowercase letters, numbers and hyphens.`);
+      if (project.sections.some((s) => s.slug === newSection)) fail(`There is already a section "${newSection}".`);
+      const name = oneLine(title);
+      const reading = oneLine(when);
+      if (!name || !reading) fail("A new section needs --title and --when (when an agent should read it).");
+      const file = path.join(paths(repo).project, `${newSection}.md`);
+      if (tx.read(file) === null) tx.write(file, `# ${name}\n`);
+      add(null, "sections", `- [${name}](${newSection}.md) — ${names.when}: ${reading}`);
+      done.push(`section ${newSection}`);
+    }
+    // A guideline is written where it holds: in the index, or in the section it belongs to.
+    const inSection = section ? project.sections.find((s) => s.slug === section) || fail(`There is no section "${section}".`) : null;
+    const strike = (ref, to) => {
+      const id = String(ref).replace(/^\^/, "");
+      for (const file of [indexFile(repo), ...project.sections.map((s) => path.join(paths(repo).project, `${s.slug}.md`))]) {
+        const own = file === indexFile(repo) ? doc : parseDoc(tx.read(file) || "");
+        const i = own.lines.findIndex((l) => l.trimEnd().endsWith(` ^${id}`) && /^\s*[-*]\s+[^~]/.test(l));
+        if (i < 0) continue;
+        const [, prefix, rest] = own.lines[i].match(/^(\s*[-*]\s+)(.+?)\s*$/);
+        own.lines[i] = `${prefix}~~${rest}~~${to ? ` → ^${to}` : ` — retired ${today(now)}${actor.quote ? ` ${JSON.stringify(actor.quote)}` : ""}`}`;
+        if (own !== doc) tx.write(file, docText(own));
+        return;
+      }
+      fail(`There is no guideline ^${id} in use.`, { code: "not_found" });
+    };
+    if (guideline !== undefined) {
+      const clean = oneLine(guideline);
+      if (!clean || clean.length > 400) fail("A guideline needs from 1 to 400 characters.");
+      created = newId(repo, tx);
+      const line = `- ${formatMemory({ date: today(now), kind: "guideline", text: clean, actor, id: created })}`;
+      if (replaces) strike(replaces, created);
+      if (inSection) {
+        const file = path.join(paths(repo).project, `${section}.md`);
+        const own = parseDoc(tx.read(file) || "");
+        const s = sectionsOf(own, INDEX).find((x) => x.key === "guidelines");
+        if (!s) {
+          while (own.lines.length && !own.lines.at(-1).trim()) own.lines.pop();
+          own.lines.push("", `## ${names.guidelines}`, line, "");
+        } else {
+          let end = s.end;
+          while (end > s.start + 1 && !own.lines[end - 1].trim()) end -= 1;
+          own.lines.splice(end, 0, line);
+        }
+        tx.write(file, docText(own));
+      } else add(null, "guidelines", line);
+      done.push(`guideline ^${created}`);
+    }
+    if (retire !== undefined) {
+      strike(retire, "");
+      done.push(`guideline ^${String(retire).replace(/^\^/, "")} retired`);
+    }
+    tx.write(indexFile(repo), docText(doc));
+    if (via === "board") tx.append(paths(repo).activity, `${JSON.stringify({ ts: now.toISOString(), kind: "write", source: "ui", action: "project", item: "", summary: done.join(", ") })}\n`);
+    return { guideline: created, changed: done, message: `Project: ${done.join(", ")}.` };
+  });
+}
+
+// --- init ----------------------------------------------------------------------------------------
+
+const README = {
+  en: `# .kondo — the record of the product
+
+Written by kondo init. It serves any agent, with or without the kondo skill.
+
+- \`project/index.md\` — read it before any work: goal, audience, guidelines and the list of sections, each with when to read it.
+- \`cards/<id>/\` — one card per folder: \`<id>.md\` (stage, questions, decisions, notes and history; written only by the kondo commands), \`design.md\` (the Design, for the user), \`plan.md\` (the Plan, for the agent) and \`refs/\`.
+- \`areas.md\` — the areas of the product, one per line. \`config\` — language and limits.
+
+Stages: idea, shaping, ready, building, review, done (and archived). Decisions and approvals belong to the user and carry their literal words. Before working on a card, run \`kondo brief <id>\`; to see whether it can move, \`kondo check <id>\`.
+`,
+  pt: `# .kondo — o registro do produto
+
+Escrito pelo kondo init. Serve a qualquer agente, com ou sem o skill do kondo.
+
+- \`project/index.md\` — leia antes de qualquer trabalho: objetivo, público, diretrizes e a lista de seções, cada uma com quando ler.
+- \`cards/<id>/\` — um cartão por pasta: \`<id>.md\` (etapa, perguntas, decisões, notas e histórico; só os comandos do kondo escrevem), \`design.md\` (o Design, para o usuário), \`plan.md\` (o Plan, para o agente) e \`refs/\`.
+- \`areas.md\` — as áreas do produto, uma por linha. \`config\` — idioma e limites.
+
+Etapas: idea, shaping, ready, building, review, done (e archived). Decisões e aprovações são do usuário e levam a frase literal dele. Antes de trabalhar num cartão, rode \`kondo brief <id>\`; para saber se ele pode avançar, \`kondo check <id>\`.
+`,
+};
+const BLOCK = {
+  en: "This project keeps the state of the product in `.kondo/`. Before working, read `.kondo/README.md` and `.kondo/project/`; for a card, run `kondo brief <id>`.",
+  pt: "Este projeto guarda o estado do produto em `.kondo/`. Antes de trabalhar, leia `.kondo/README.md` e `.kondo/project/`; para um cartão, rode `kondo brief <id>`.",
+};
+
+export function init(repo, { lang, dryRun = false } = {}) {
+  const p = paths(repo);
+  if (lang !== undefined && !/^[a-z]{2}$/.test(lang)) fail("--lang takes a two-letter code, such as pt or en.");
+  const started = fs.existsSync(p.cards);
+  const agents = path.join(p.root, "AGENTS.md");
+  const config = readText(p.config) || "";
+  const language = lang || readConfig(repo).lang || "en";
+  const words = language === "pt" ? "pt" : "en";
+  if (fs.lstatSync(agents, { throwIfNoEntry: false })?.isSymbolicLink()) fail("AGENTS.md is a link; kondo does not write through it.");
+  if (!dryRun) fs.mkdirSync(p.cards, { recursive: true });
+  return transaction(repo, { dryRun, outside: [agents] }, (tx) => {
+    const ignore = tx.read(path.join(p.base, ".gitignore")) || "";
+    if (!/^\.cache\/?\s*$/m.test(ignore)) tx.write(path.join(p.base, ".gitignore"), `${ignore}${ignore && !ignore.endsWith("\n") ? "\n" : ""}.cache/\n`);
+    if (!new RegExp(`^lang:\\s*${language}\\s*$`, "m").test(config)) tx.write(p.config, /^lang:.*$/m.test(config) ? config.replace(/^lang:.*$/m, `lang: ${language}`) : `${config}${config && !config.endsWith("\n") ? "\n" : ""}lang: ${language}\n`);
+    if (!fs.existsSync(p.project)) tx.write(indexFile(repo), emptyIndex(language));
+    tx.write(path.join(p.base, "README.md"), README[words]);
+    const block = `<!-- kondo -->\n## kondo\n\n${BLOCK[words]}\n<!-- /kondo -->`;
+    const now = tx.read(agents);
+    const old = /<!-- kondo -->[\s\S]*?<!-- \/kondo -->/;
+    tx.write(agents, now === null ? `${block}\n` : old.test(now) ? now.replace(old, () => block) : `${now.trimEnd()}\n\n${block}\n`);
+    return { message: started ? "kondo is up to date in this project." : "kondo is ready in this project. Next: kondo new <id> --title \"...\" --summary \"...\"", lang: language };
+  });
+}

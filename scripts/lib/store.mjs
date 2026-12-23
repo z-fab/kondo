@@ -110,49 +110,55 @@ export const readText = (file) => {
 // Writes are collected and applied together at the end, under one lock per project. A dry run collects
 // them and stops there, so it cannot write by omission.
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+// The lock appears with its owner already written (a link to a complete file), so an empty or half-made
+// lock is never seen. Only one process at a time may remove a lock left by a dead one, and it looks
+// again before removing: nobody else can have replaced it in the meantime.
 function acquire(lock, wait) {
   fs.mkdirSync(path.dirname(lock), { recursive: true });
+  const mine = `${lock}.${process.pid}`;
+  const cleaning = `${lock}.cleaning`;
+  const age = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+  const owner = () => Number(readText(lock) || 0);
+  const abandoned = () => (owner() ? !running(owner()) : age(lock) > 2000);
   const started = Date.now();
-  for (;;) {
-    try {
-      fs.writeFileSync(lock, String(process.pid), { flag: "wx" });
-      return;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      let owner = 0;
+  fs.writeFileSync(mine, String(process.pid));
+  try {
+    for (;;) {
       try {
-        owner = Number(fs.readFileSync(lock, "utf8"));
-        const age = Date.now() - fs.statSync(lock).mtimeMs;
-        let alive = Boolean(owner) || age < 2000;
-        if (owner) {
-          try {
-            process.kill(owner, 0);
-          } catch (e) {
-            alive = e.code === "EPERM";
-          }
-        }
-        if (!alive) {
-          // Renaming is atomic: only one waiting process takes the abandoned lock away.
-          const dead = `${lock}.${process.pid}.dead`;
-          fs.renameSync(lock, dead);
-          // Another process may have replaced it in between: give a live lock back.
-          if (fs.readFileSync(dead, "utf8") !== (owner ? String(owner) : "")) {
-            try {
-              fs.linkSync(dead, lock);
-            } catch {
-              /* someone already holds a new one */
-            }
-          }
-          fs.rmSync(dead, { force: true });
-          continue;
-        }
-      } catch (e) {
-        if (e.code === "ENOENT") continue;
-        throw e;
+        fs.linkSync(mine, lock);
+        return;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
       }
-      if (Date.now() - started > wait) fail(`Another kondo process (pid ${owner || "?"}) is writing. Try again in a moment.`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      if (abandoned()) {
+        try {
+          fs.mkdirSync(cleaning);
+          try {
+            if (abandoned()) fs.rmSync(lock, { force: true });
+          } finally {
+            fs.rmdirSync(cleaning);
+          }
+          continue;
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          if (age(cleaning) > 10000) fs.rmSync(cleaning, { recursive: true, force: true });
+        }
+      }
+      if (Date.now() - started > wait) fail(`Another kondo process (pid ${owner() || "?"}) is writing. Try again in a moment.`);
+      pause(25);
     }
+  } finally {
+    fs.rmSync(mine, { force: true });
   }
 }
 
@@ -170,7 +176,10 @@ function writeAtomic(file, content) {
 
 export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } = {}, work) {
   const p = paths(repo);
-  if (!dryRun) acquire(p.lock, wait);
+  if (!dryRun) {
+    if (!inside(p.base, p.lock)) fail("Refusing to write outside .kondo/: .kondo/.cache is a link to another place.");
+    acquire(p.lock, wait);
+  }
   try {
     const writes = new Map();
     const appends = new Map();
@@ -189,7 +198,8 @@ export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } 
     };
     const result = work(tx);
     if (!dryRun) {
-      for (const [file, content] of writes) if (readText(file) !== content) writeAtomic(guard(file), content);
+      // The witness goes first, so a line is never in a card before it. The files follow in the order they
+      // were asked for: stopping halfway leaves a card that check reports and the same action completes.
       for (const [file, content] of appends) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         guard(file);
@@ -200,6 +210,7 @@ export function transaction(repo, { dryRun = false, outside = [], wait = 5000 } 
           fs.closeSync(fd);
         }
       }
+      for (const [file, content] of writes) if (readText(file) !== content) writeAtomic(guard(file), content);
     }
     return { ...result, ...(dryRun ? { dryRun: true } : {}), files: [...writes.keys()].filter((f) => !inside(p.cache, f)).map((f) => relative(repo, f)) };
   } finally {
@@ -252,6 +263,7 @@ export function parseDoc(text) {
           doc.data[list].push(unquote(item[1]));
           continue;
         }
+        if (list && /^\s*(#|$)/.test(line)) continue;
         const field = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
         list = "";
         if (!field) continue;
@@ -275,10 +287,13 @@ export function setField(doc, key, value) {
   }
   const at = doc.lines.findIndex((l, i) => i > 0 && i < doc.head - 1 && l.startsWith(`${key}:`));
   let end = at + 1;
-  if (at > 0) while (end < doc.head - 1 && /^\s*-\s+/.test(doc.lines[end])) end += 1;
+  // A list goes to its last item; the comments between the items stay.
+  if (at > 0) for (let i = end; i < doc.head - 1 && /^\s*(-\s+|#|$)/.test(doc.lines[i]); i += 1) if (/^\s*-\s+/.test(doc.lines[i])) end = i + 1;
+  const comments = at > 0 && value !== undefined ? doc.lines.slice(at + 1, end).filter((l) => /^\s*#/.test(l)) : [];
   const next = value === undefined ? []
     : Array.isArray(value) ? (value.length ? [`${key}:`, ...value.map((v) => `  - ${quote(v)}`)] : [])
       : [`${key}: ${quote(value)}`.trimEnd()];
+  next.splice(1, 0, ...comments);
   if (at > 0) doc.lines.splice(at, end - at, ...next);
   else doc.lines.splice(doc.head - 1, 0, ...next);
   doc.head = doc.lines.indexOf("---", 1) + 1;

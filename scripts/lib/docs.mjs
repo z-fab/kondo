@@ -91,10 +91,10 @@ function readBoxes(doc, sections, key, issues) {
 function readCheck(box, kind, issues) {
   let text = box.raw;
   const check = { at: box.at, kind, state: "pending", proof: null, result: "", previous: "", text: "" };
-  const previous = text.match(/\s+—\s+previous:\s*(.*)$/);
+  const previous = text.match(/\s+—\s+previous:\s*(.*?)(?=\s+—\s+(?:failed|evidence):|$)/);
   if (previous) {
     check.previous = previous[1].trim();
-    text = text.slice(0, previous.index);
+    text = text.slice(0, previous.index) + text.slice(previous.index + previous[0].length);
   }
   const failed = text.match(/\s+—\s+failed:\s*(.*)$/);
   const proof = text.match(/\s+—\s+evidence:\s*(.*)$/);

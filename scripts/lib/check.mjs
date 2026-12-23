@@ -4,6 +4,7 @@ import { STAGES, readAreas, readCard, readCards, relative, scan } from "./store.
 import { memoryOf, questionsOf, readWitness, tampered } from "./memory.mjs";
 import { atHead, deliveryOf } from "./delivery.mjs";
 import { inStep, load, missing, notices } from "./gates.mjs";
+import { badUses } from "./project.mjs";
 
 // Facts that should never happen to a card file: { level: "error" | "warning", code, message }.
 function integrity(repo, view, { heads, witness, known, areas }) {
@@ -22,6 +23,7 @@ function integrity(repo, view, { heads, witness, known, areas }) {
       add("error", "written_by_hand", `a line of ${line.section} was not written by kondo: "${line.text.slice(0, 100)}"`);
     }
   }
+  if (!["done", "archived"].includes(card.status)) for (const use of badUses(repo, view.design.uses)) add("warning", "uses", `the Design uses a part of the Project that does not exist: ${use}`);
   if (card.status === "done") {
     const now = deliveryOf(repo, card, plan);
     if (now.changed) add("error", "done_changed", `${now.changed} after the user approved it (delivery ${now.id}): put it back, or open a new card for the new work`);

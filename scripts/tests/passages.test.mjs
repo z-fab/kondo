@@ -8,7 +8,7 @@ import { readPlan } from "../lib/docs.mjs";
 import { PASSAGES } from "../lib/gates.mjs";
 import { answer, ask, createCard, markStep, moveCard, note, setCard } from "../lib/actions.mjs";
 import { checkAll, checkCard } from "../lib/check.mjs";
-import { bytes, commit, putCard, tempRepo } from "./helpers.mjs";
+import { bytes, commit, gitIn, putCard, tempRepo } from "./helpers.mjs";
 
 const OK = { userSaid: "pode" };
 const DECISION = '## Decisions\n- 2026-01-02: [decision] One. (user, chat "1") ^aaaa #s1';
@@ -301,4 +301,64 @@ test("check reports broken files: stage, id, links, repeated ids, forged lines",
   commit(repo);
   fs.appendFileSync(file(repo, "ok", "ok.md"), '- 2026-01-03: idea -> done by=user via=chat "ok"\n');
   assert.deepEqual(checkAll(repo).errors.map((e) => `${e.id}:${e.code}`).sort(), ["a:id", "a:link", "a:stage", "c:same_id", "ok:written_by_hand"]);
+});
+
+test("a finished card of an older kondo, with no Log of it, does not reopen through archived", (t) => {
+  const repo = tempRepo(t);
+  putCard(repo, "a", { status: "done" });
+  moveCard(repo, { id: "a", to: "archived", note: "old", ...OK });
+  assert.deepEqual(codes(() => moveCard(repo, { id: "a", to: "shaping", ...OK })), ["was_done"]);
+});
+
+test("a failure written after a previous proof is a failure", (t) => {
+  const repo = tempRepo(t, { git: true });
+  deliver(repo);
+  moveCard(repo, { id: "a", to: "building", adjust: ["Fix"], ...OK });
+  const at = file(repo, "a", "plan.md");
+  fs.writeFileSync(at, fs.readFileSync(at, "utf8").replace("- [ ] Fix", "- [x] Fix").replace(/(— previous: .+)/, "$1 — failed: crash"));
+  const check = readPlan(readCard(repo, "a")).tests[0];
+  assert.deepEqual([check.state, check.result, check.previous, check.text], ["failed", "crash", "npm test → 1 ok", "It works"]);
+  assert.deepEqual(codes(() => moveCard(repo, { id: "a", to: "review", ref: `commit:${commit(repo)}` })), ["failed_checks"]);
+  fs.writeFileSync(at, fs.readFileSync(at, "utf8").replace("- [ ] It works — previous: npm test → 1 ok — failed: crash", "- [x] It works — previous: npm test → 1 ok — evidence: npm test → 2 ok"));
+  assert.equal(readPlan(readCard(repo, "a")).tests[0].proof.result, "2 ok");
+});
+
+test("adjustments asked on an old delivery do not undo a newer one", (t) => {
+  const repo = tempRepo(t, { git: true });
+  const first = deliver(repo).delivery;
+  const second = moveCard(repo, { id: "a", to: "review", ref: `commit:${commit(repo)}` }).delivery;
+  assert.notEqual(first, second);
+  assert.deepEqual(codes(() => moveCard(repo, { id: "a", to: "building", adjust: ["Fix"], delivery: first, ...OK })), ["other_delivery"]);
+  moveCard(repo, { id: "a", to: "building", adjust: ["Fix"], delivery: second, ...OK });
+});
+
+test("two missing proofs with the same words cannot be accepted together", (t) => {
+  const repo = tempRepo(t);
+  putCard(repo, "a", { status: "review", fields: { delivery: "PR#1" }, plan: plan({ task: "x", extra: "- [ ] It works" }) });
+  const out = codes(() => moveCard(repo, { id: "a", to: "done", delivery: "x", accept: ["It works"], ...OK }));
+  assert.ok(out.includes("plan_format"), out.join());
+});
+
+test("a checkout with only a submodule changed is not a delivery; mixed with files, it says what is not covered", (t) => {
+  const repo = tempRepo(t, { git: true });
+  const other = tempRepo(t, { git: true });
+  gitIn(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", other, "lib");
+  commit(repo);
+  fs.writeFileSync(path.join(repo, "lib/app.txt"), "two\n");
+  putCard(repo, "a", { status: "building", ...DONE_WORK });
+  assert.throws(() => moveCard(repo, { id: "a", to: "review", ref: "checkout" }), /no change to deliver/);
+  fs.writeFileSync(path.join(repo, "app.txt"), "two\n");
+  assert.match(moveCard(repo, { id: "a", to: "review", ref: "checkout" }).warnings.join(), /not covered by this delivery: lib/);
+});
+
+test("check says a paused card cannot move, and a decision can replace the line it quotes", (t) => {
+  const repo = tempRepo(t, { git: true });
+  putCard(repo, "a", { ...READY, status: "ready" });
+  commit(repo);
+  setCard(repo, { id: "a", pause: "later", until: "the cover", ...OK });
+  assert.deepEqual(checkCard(repo, "a").missing.map((m) => m.code), ["paused"]);
+  note(repo, { id: "a", text: "Two", decision: true, ...OK });
+  const last = decisionsOf(readCard(repo, "a")).at(-1).id;
+  note(repo, { id: "a", text: "Two, in blue", decision: true, source: last, replaces: last });
+  assert.deepEqual(decisionsOf(readCard(repo, "a")).map((d) => d.text), ["One.", "Two, in blue."]);
 });

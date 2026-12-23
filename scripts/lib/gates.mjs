@@ -69,6 +69,9 @@ function approval({ repo, card, plan, input }) {
   if (now.changed) out.push(need("delivery_changed", `${now.changed} after the delivery ${now.id}: deliver it again (kondo move ${card.id} review --ref ...) and ask the user for a new approval`));
   const failed = now.pending.filter((p) => p.state === "failed");
   if (failed.length) out.push(need("failed_checks", `${failed.length} check(s) failed: ${some(failed.map((c) => c.text))}`));
+  const names = now.pending.map((p) => p.text);
+  const twice = names.find((n, i) => names.indexOf(n) !== i);
+  if (twice) out.push(need("plan_format", `two items without proof have the same words ("${twice}"): tell them apart in the Plan and deliver again`));
   if (!input) return out;
   if (!input.delivery) out.push(need("which_delivery", `say which delivery the user approves: --delivery ${now.id}`));
   else if (input.delivery !== now.id) out.push(need("other_delivery", `the approval is for delivery ${input.delivery}, but the card now has ${now.id}. Show the user the new one and ask again`));
@@ -77,6 +80,14 @@ function approval({ repo, card, plan, input }) {
   if (left.length) out.push(need("unaccepted", `${left.length} item(s) have no proof and the user has to accept each one (--accept "<text>"): ${some(left.map((p) => p.text), 10)}`));
   const unknown = [...accepted].filter((a) => !now.pending.some((p) => p.text === a));
   if (unknown.length) out.push(need("unknown_accept", `not waiting for a proof: ${some(unknown)}`));
+  return out;
+}
+
+function returned({ repo, card, plan, input }) {
+  if (!input) return [];
+  const out = (input.adjust || []).length ? [] : [need("adjust", "say what to adjust, one --adjust for each point")];
+  const now = deliveryOf(repo, card, plan, { checkFiles: false });
+  if (input.delivery && input.delivery !== now.id) out.push(need("other_delivery", `the adjustments are for delivery ${input.delivery}, but the card now has ${now.id}. Show the user the new one and ask again`));
   return out;
 }
 
@@ -94,10 +105,10 @@ export const PASSAGES = [
   { from: "building", to: "review", by: "agent", needs: delivered },
   // Delivering again: a proof was added or the delivered files changed while the user had not decided.
   { from: "review", to: "review", by: "agent", needs: delivered },
-  { from: "review", to: "building", by: "user", needs: ({ input }) => (input && !(input.adjust || []).length ? [need("adjust", "say what to adjust, one --adjust for each point")] : []) },
+  { from: "review", to: "building", by: "user", needs: returned },
   { from: "review", to: "done", by: "user", needs: approval },
   { from: "*", to: "archived", by: "user", needs: reason },
-  { from: "archived", to: "shaping", by: "user", needs: ({ card }) => (card.log.some((e) => e.to === "done") ? [need("was_done", "it was finished before it was archived, and a finished card does not reopen: create a card that follows it")] : []) },
+  { from: "archived", to: "shaping", by: "user", needs: ({ card }) => ((card.doc.data.approved || card.log.some((e) => e.to === "done" || e.from === "done")) ? [need("was_done", "it was finished before it was archived, and a finished card does not reopen: create a card that follows it")] : []) },
 ];
 
 export const passage = (from, to) => PASSAGES.find((p) => (p.from === from || (p.from === "*" && from !== to)) && p.to === to);
@@ -105,6 +116,12 @@ export const nextStages = (from) => PASSAGES.filter((p) => (p.from === from && p
 const FORWARD = { idea: "shaping", shaping: "ready", ready: "building", building: "review", review: "done" };
 
 export const load = (repo, card, read) => ({ repo, card, design: readDesign(repo, card), plan: readPlan(card, read) });
+
+function held(card, to) {
+  const out = card.mergedInto ? [need("merged", `it was merged into "${card.mergedInto}"`)] : [];
+  if (card.hold && to !== "archived") out.push(need("paused", `it is paused (${card.hold}): resume it first with kondo set ${card.id} --resume`));
+  return out;
+}
 
 // The passage as asked (move and the board): everything that is missing, at once.
 export function evaluate(view, to, input, actor) {
@@ -115,9 +132,7 @@ export function evaluate(view, to, input, actor) {
     return [need("no_passage", card.status === "done" ? "a finished card does not reopen: a new request is a new card that follows it (kondo new <id> --follows " + card.id + ")"
       : `there is no passage from ${card.status} to ${to}; from here it goes to ${nextStages(card.status).join(", ") || "none"}`)];
   }
-  const out = [];
-  if (card.mergedInto) out.push(need("merged", `it was merged into "${card.mergedInto}"`));
-  if (card.hold && to !== "archived") out.push(need("paused", `it is paused (${card.hold}): resume it first with kondo set ${card.id} --resume`));
+  const out = held(card, to);
   if (rule.by === "user" && actor.by !== "user") out.push(need("user", needsUser(`Moving "${card.id}" to ${to}`)));
   return [...out, ...rule.needs({ ...view, input })];
 }
@@ -126,7 +141,7 @@ export function evaluate(view, to, input, actor) {
 // building this includes the delivery reference only when it is delivered.
 export function missing(view) {
   const to = FORWARD[view.card.status];
-  return to ? { to, by: passage(view.card.status, to).by, missing: passage(view.card.status, to).needs({ ...view, input: null }) } : { to: "", by: "", missing: [] };
+  return to ? { to, by: passage(view.card.status, to).by, missing: [...held(view.card, to), ...passage(view.card.status, to).needs({ ...view, input: null })] } : { to: "", by: "", missing: [] };
 }
 
 // Points that do not stop anything.

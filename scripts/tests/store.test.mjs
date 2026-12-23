@@ -185,3 +185,18 @@ test("recall finds inflections, titles, questions and an old inbox", (t) => {
   assert.deepEqual(at("nadaparecido"), []);
   assert.throws(() => recall(repo, " "), /Pass a subject/);
 });
+
+test("comments inside a frontmatter list are kept and lose no item", () => {
+  const doc = parseDoc("---\nid: a\nfollows:\n  - a\n  # why\n  - b\n\nrank: 1\n---\n");
+  assert.deepEqual(doc.data.follows, ["a", "b"]);
+  setField(doc, "follows", ["a", "b", "c"]);
+  assert.equal(docText(doc), "---\nid: a\nfollows:\n  # why\n  - a\n  - b\n  - c\n\nrank: 1\n---\n");
+});
+
+test("a cache folder that is a link to another place stops the write before the lock", (t) => {
+  const repo = tempRepo(t);
+  const other = tempRepo(t);
+  fs.symlinkSync(other, path.join(repo, ".kondo", ".cache"));
+  assert.throws(() => transaction(repo, {}, () => ({})), /outside .kondo/);
+  assert.deepEqual(fs.readdirSync(other), [".kondo"]);
+});

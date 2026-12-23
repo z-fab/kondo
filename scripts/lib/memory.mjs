@@ -12,7 +12,8 @@ const limited = (text, max, label) => {
 };
 
 // Older kinds are read as notes: info, discussion and watch stay in the file as they were written.
-const KINDS = ["decision", "note", "info", "discussion", "watch"];
+const KINDS = ["decision", "guideline", "note", "info", "discussion", "watch"];
+const kindOf = (word) => (word === "decision" || word === "guideline" ? word : "note");
 const STRUCK = /^~~(.+)~~\s+→\s+\^([a-z0-9]{4})$/;
 const LINE = /^(\d{4}-\d{2}-\d{2}):\s+(?:\[([a-z]+)\]\s+)?(.*?)(?:\s+\((user|agent),\s*((?:[^()"]|"(?:[^"\\]|\\.)*")*)\))?(?:\s+\^([a-z0-9]{4}))?$/;
 const LEGACY_BY = /\s+—\s+by=(user|agent)\s+via=(chat|board|cli)(?:\s+("(?:[^"\\]|\\.)*"))?$/;
@@ -41,7 +42,7 @@ export function parseMemory(raw, section = "notes") {
   entry.id = m[6] || "";
   if (m[2] && KINDS.includes(m[2])) {
     entry.was = m[2];
-    entry.kind = m[2] === "decision" ? "decision" : "note";
+    entry.kind = kindOf(m[2]);
     entry.text = m[3];
   } else entry.text = m[2] ? `[${m[2]}] ${m[3]}` : m[3];
   if (m[4]) {
