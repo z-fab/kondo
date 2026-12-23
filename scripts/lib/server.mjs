@@ -1,5 +1,7 @@
 // The live board, for the one person at this computer.
 //   - it listens on 127.0.0.1 only, and answers only requests addressed to it by that name;
+//   - every address starts with a secret made at each start, so a page left open by another program that used
+//     this port before cannot find the board; the files have their own, since a page of .kondo/ sees its address;
 //   - a change needs the token written in the page (another site cannot read it), the right origin and JSON;
 //   - a change is a click of the user, and goes through the same actions and rules as the command line;
 //   - files of .kondo/ are read as images, text or pages; a page (a prototype) runs shut in a sandbox, so it
@@ -37,14 +39,14 @@ function newIdFor(repo, title) {
 const via = "board";
 const ACTIONS = {
   answer: [{ id: "text!", question: "text!", answer: "text!" }, (repo, f) => answer(repo, { ...f, via })],
-  queue: [{ id: "text!", design: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "ready", via })],
-  start: [{ id: "text!", design: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "building", via })],
-  approve: [{ id: "text!", delivery: "text!", accept: "list" }, (repo, f) => moveCard(repo, { ...f, to: "done", via })],
-  changes: [{ id: "text!", delivery: "text!", adjust: "list!" }, (repo, f) => moveCard(repo, { ...f, to: "building", via })],
+  queue: [{ id: "text!", design: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "ready", expect: "shaping", via })],
+  start: [{ id: "text!", design: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "building", expect: "ready", via })],
+  approve: [{ id: "text!", delivery: "text!", accept: "list" }, (repo, f) => moveCard(repo, { ...f, to: "done", expect: "review", via })],
+  changes: [{ id: "text!", delivery: "text!", adjust: "list!" }, (repo, f) => moveCard(repo, { ...f, to: "building", expect: "review", via })],
   pause: [{ id: "text!", why: "text!", until: "text!" }, (repo, { id, why, until }) => setCard(repo, { id, pause: why, until, via })],
   resume: [{ id: "text!" }, (repo, f) => setCard(repo, { ...f, resume: true, via })],
   archive: [{ id: "text!", why: "text!" }, (repo, { id, why }) => moveCard(repo, { id, to: "archived", note: why, via })],
-  back: [{ id: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "shaping", via })],
+  back: [{ id: "text!" }, (repo, f) => moveCard(repo, { ...f, to: "shaping", expect: "archived", via })],
   idea: [{ title: "text!", summary: "text", area: "text" }, (repo, f) => createCard(repo, { ...f, id: newIdFor(repo, oneLine(f.title)), via })],
   step: [{ id: "text!", step: "text!", done: "flag!" }, (repo, f) => markStep(repo, f)],
 };
@@ -91,7 +93,8 @@ function readBody(req) {
   });
 }
 
-export function handler(repo, { token, port }) {
+export function handler(repo, { token, port, home, files }) {
+  const board = () => ({ ...boardData(repo, { live: true }), files });
   const send = (res, status, headers, body) => {
     res.writeHead(status, { ...HEADERS, ...headers });
     res.end(body);
@@ -101,7 +104,7 @@ export function handler(repo, { token, port }) {
   function file(res, url) {
     let rel = "";
     try {
-      rel = decodeURIComponent(url.pathname.slice("/files/".length));
+      rel = decodeURIComponent(url.pathname.slice(files.length));
     } catch {
       throw new HttpError(400, "Bad address.");
     }
@@ -120,23 +123,32 @@ export function handler(repo, { token, port }) {
     if (!here.includes(String(req.headers.host || "").toLowerCase())) throw new HttpError(403, "This address is not the board.");
     const url = new URL(String(req.url || "/"), "http://127.0.0.1");
     if (req.method === "GET" || req.method === "HEAD") {
-      if (url.pathname === "/") return send(res, 200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": `${policy(true)}; frame-ancestors 'none'` }, page(boardData(repo, { live: true }), { token }));
-      if (url.pathname === "/api/board") return sendJson(res, 200, url.searchParams.get("stamp") === stampOf(repo) ? { same: true } : { board: boardData(repo, { live: true }) });
-      if (url.pathname.startsWith("/files/")) return file(res, url);
+      if (url.pathname === home) return send(res, 200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": `${policy(true)}; frame-ancestors 'none'` }, page(board(), { token }));
+      if (url.pathname === `${home}api/board`) return sendJson(res, 200, url.searchParams.get("stamp") === stampOf(repo) ? { same: true } : { board: board() });
+      if (url.pathname.startsWith(files)) return file(res, url);
       if (url.pathname === "/favicon.ico") return send(res, 204, {}, "");
+      if (url.pathname === "/") return send(res, 403, { "Content-Type": "text/plain; charset=utf-8" }, "Open the whole address that “kondo board” wrote in the terminal.\n");
       throw new HttpError(404, "Not found.");
     }
-    if (req.method !== "POST" || url.pathname !== "/api/act") throw new HttpError(req.method === "POST" ? 404 : 405, "Not found.");
+    if (req.method === "POST" && url.pathname.endsWith("/api/act") && url.pathname !== `${home}api/act`) throw new HttpError(403, "This page is of a board that stopped. Open it again with “kondo board”.");
+    if (req.method !== "POST" || url.pathname !== `${home}api/act`) throw new HttpError(req.method === "POST" ? 404 : 405, "Not found.");
     const { origin } = req.headers;
     const site = req.headers["sec-fetch-site"];
     if ((origin !== undefined && !here.some((h) => origin === `http://${h}`)) || (site !== undefined && site !== "same-origin")) throw new HttpError(403, "The request came from another site.");
-    if (!same(req.headers["x-kondo-token"], token)) throw new HttpError(403, "The page is out of date: reload it.");
+    if (!same(req.headers["x-kondo-token"], token)) throw new HttpError(403, "This page is of a board that stopped. Open it again with “kondo board”.");
     if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) throw new HttpError(415, "The body must be JSON.");
     const input = await readBody(req);
     const [shape, run] = (typeof input.action === "string" && Object.hasOwn(ACTIONS, input.action) && ACTIONS[input.action]) || [];
     if (!run) throw new HttpError(400, "Unknown action.");
     const done = run(repo, fieldsOf(shape, input));
-    return sendJson(res, 200, { ok: true, id: done.id || "", message: done.message, board: boardData(repo, { live: true }) });
+    // It is written: a problem while reading the project again is not a refusal.
+    let now;
+    try {
+      now = board();
+    } catch {
+      /* the page asks for it again */
+    }
+    return sendJson(res, 200, { ok: true, id: done.id || "", message: done.message, board: now });
   }
 
   return (req, res) => route(req, res).catch((error) => {
@@ -144,23 +156,24 @@ export function handler(repo, { token, port }) {
     const known = error.name === "KondoError" || error.constructor?.name === "KondoError";
     const status = error.status || (error.code === "not_found" ? 404 : (error.missing || []).some((m) => /^other_/.test(m.code)) ? 409 : known ? 422 : 500);
     // The state goes along with a refusal, so the page shows what is there now.
-    let board;
+    let now;
     try {
-      if (status === 409 || status === 422) board = boardData(repo, { live: true });
+      if (status === 409 || status === 422) now = board();
     } catch {
       /* the message is enough */
     }
-    return sendJson(res, status, { ok: false, error: status === 500 ? "Something failed while reading .kondo/." : error.message, missing: error.missing || [], board });
+    return sendJson(res, status, { ok: false, error: status === 500 ? "Something failed while reading .kondo/." : error.message, missing: error.missing || [], board: now });
   });
 }
 
 export function startServer(repo, { port = 0, open = false } = {}) {
   assertReady(repo);
   const token = crypto.randomBytes(32).toString("hex");
+  const [home, files] = [`/${crypto.randomBytes(16).toString("hex")}/`, `/${crypto.randomBytes(16).toString("hex")}/`];
   const server = http.createServer();
   server.headersTimeout = 15000;
   server.requestTimeout = 30000;
-  server.on("request", handler(repo, { token, port: () => server.address()?.port }));
+  server.on("request", handler(repo, { token, port: () => server.address()?.port, home, files }));
   return new Promise((resolve, reject) => {
     server.once("error", (error) => {
       try {
@@ -170,12 +183,12 @@ export function startServer(repo, { port = 0, open = false } = {}) {
       }
     });
     server.listen(port, "127.0.0.1", () => {
-      const url = `http://127.0.0.1:${server.address().port}/`;
+      const url = `http://127.0.0.1:${server.address().port}${home}`;
       if (open) {
         const [cmd, ...args] = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
         spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
       }
-      resolve({ url, server, token });
+      resolve({ url, server, token, home, files });
     });
   });
 }

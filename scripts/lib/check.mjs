@@ -1,6 +1,6 @@
 // kondo check: one card (what it still needs for its next stage) or the whole project (what is wrong).
 import path from "node:path";
-import { STAGES, readAreas, readCard, readCards, relative, scan } from "./store.mjs";
+import { astray, STAGES, readAreas, readCard, readCards, relative, scan } from "./store.mjs";
 import { memoryOf, questionsOf, readWitness, tampered } from "./memory.mjs";
 import { atHead, deliveryOf } from "./delivery.mjs";
 import { inStep, load, missing, notices } from "./gates.mjs";
@@ -71,6 +71,7 @@ export function checkAll(repo) {
       owners.set(e.id, card.id);
     }
   }
+  for (const c of scan(repo).cards) for (const name of ["design.md", "plan.md"]) if (astray(path.join(c.dir, name))) out.push({ id: c.id, level: "error", code: "outside", message: `${relative(repo, path.join(c.dir, name))} is a link to a file outside .kondo/, and is not read` });
   for (const folder of scan(repo).strays) out.push({ id: "", level: "warning", code: "stray", message: `${relative(repo, folder)} is not a card (it has no ${path.basename(folder)}.md)` });
   return { cards: cards.length, errors: out.filter((e) => e.level === "error"), warnings: out.filter((e) => e.level === "warning"), ok: !out.some((e) => e.level === "error") };
 }

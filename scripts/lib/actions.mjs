@@ -233,7 +233,7 @@ function crowd(repo, card, to) {
   return out;
 }
 
-export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accept = [], delivery, design, supersededBy, ...rest }) {
+export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accept = [], delivery, design, supersededBy, expect, ...rest }) {
   return act(repo, rest, to === "done" ? "approve" : `move-${to}`, ({ tx, actor, now, read }) => {
     if (!STAGES.includes(to)) fail(`Unknown stage "${to}". Stages: ${STAGES.join(", ")}.`);
     const card = read(id);
@@ -241,6 +241,8 @@ export function moveCard(repo, { id, to, ref, note: why = "", adjust = [], accep
     const view = load(repo, card, tx.read);
     const points = adjust.map(oneLine).filter(Boolean);
     const input = { ref, note: supersededBy && !oneLine(why) ? `replaced by ${supersededBy}` : why, adjust: points, accept: accept.map(oneLine), delivery, design };
+    // The board says in which stage the card was shown: the same click means another thing in another stage.
+    if (expect && from !== expect) throw new KondoError(`"${id}" is in ${from} now, not in ${expect}: look at it again and decide.`, { code: "missing", missing: [{ code: "other_stage", message: `it is in ${from} now, not in ${expect}` }] });
     const missing = evaluate(view, to, input, actor);
     if (supersededBy) {
       if (to !== "archived") missing.push({ code: "superseded", message: "--superseded-by goes with archived" });

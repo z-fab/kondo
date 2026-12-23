@@ -97,7 +97,21 @@ export function inside(base, target) {
   return rel === "" || (!rel.startsWith(`..${path.sep}`) && rel !== ".." && !path.isAbsolute(rel));
 }
 
+// A document of .kondo/ that is really somewhere else (a link out, or into a hidden folder) is not read.
+export function astray(file) {
+  const at = path.resolve(file).lastIndexOf(`${path.sep}.kondo${path.sep}`);
+  if (at < 0) return false;
+  const base = path.resolve(file).slice(0, at + 7);
+  const hidden = (rel) => rel.split(path.sep).some((p) => p.startsWith("."));
+  if (hidden(path.relative(base, path.resolve(file)))) return false;
+  try {
+    return hidden(path.relative(fs.realpathSync.native(base), fs.realpathSync.native(file)));
+  } catch {
+    return false;
+  }
+}
 export const readText = (file) => {
+  if (astray(file)) return null;
   try {
     return fs.readFileSync(file, "utf8");
   } catch (error) {
@@ -397,7 +411,7 @@ function walk(dir, mergedInto, out) {
   }
   for (const name of entries.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort()) {
     const folder = path.join(dir, name);
-    if (SLUG.test(name) && fs.existsSync(path.join(folder, `${name}.md`))) {
+    if (SLUG.test(name) && fs.existsSync(path.join(folder, `${name}.md`)) && !astray(path.join(folder, `${name}.md`))) {
       out.cards.push({ id: name, dir: folder, mergedInto });
       walk(path.join(folder, "merged"), name, out);
     } else out.strays.push(folder);
@@ -415,7 +429,7 @@ export function scan(repo) {
 export function cardFiles(repo, id) {
   assertId(id);
   const top = path.join(paths(repo).cards, id);
-  const found = fs.existsSync(path.join(top, `${id}.md`)) ? { dir: top, mergedInto: "" } : scan(repo).cards.find((c) => c.id === id);
+  const found = fs.existsSync(path.join(top, `${id}.md`)) && !astray(path.join(top, `${id}.md`)) ? { dir: top, mergedInto: "" } : scan(repo).cards.find((c) => c.id === id);
   const dir = found?.dir || top;
   return {
     exists: Boolean(found), dir, mergedInto: found?.mergedInto || "",

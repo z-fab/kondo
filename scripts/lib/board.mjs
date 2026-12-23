@@ -29,11 +29,13 @@ export const isImage = (bytes, type) => Boolean(SIGNATURES[type]?.test(bytes.sub
 export function boardFile(repo, rel) {
   const base = paths(repo).base;
   const file = path.resolve(base, rel);
-  const clean = path.relative(base, file);
-  if (!clean || clean.split(path.sep).some((p) => p.startsWith(".")) || !inside(base, file)) return "";
-  const real = path.relative(fs.realpathSync(base), fs.existsSync(file) ? fs.realpathSync(file) : file);
-  if (real.split(path.sep).some((p) => p.startsWith("."))) return "";
-  return fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? file : "";
+  const outside = (p) => !p || path.isAbsolute(p) || p.split(path.sep).some((x) => x.startsWith("."));
+  try {
+    if (outside(path.relative(base, file)) || outside(path.relative(fs.realpathSync(base), fs.realpathSync(file)))) return "";
+    return fs.statSync(file).isFile() ? file : "";
+  } catch {
+    return "";
+  }
 }
 
 // Where a link of a document leads: { kind: image | page | text | card | code | missing | outside, path }.
@@ -63,7 +65,7 @@ function target(repo, from, raw, cards) {
 }
 
 function linksOf(repo, from, text, cards) {
-  const out = {};
+  const out = Object.create(null);
   for (const l of linksIn(text || "")) if (!/^(#|[a-z][a-z0-9+.-]*:)/i.test(l.target)) out[l.target] ??= target(repo, from, l.target, cards);
   return out;
 }

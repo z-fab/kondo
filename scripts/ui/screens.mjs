@@ -10,7 +10,7 @@ export const NAME = { idea: "Idea", shaping: "Shaping", ready: "Ready", building
 // The model and what is open on the screen.
 export const S = {
   model: null, by: new Map(), page: "board", q: "", area: "*", stage: "", grouped: false, ideas: false, archived: false, closed: {}, where: false, allQuestions: false,
-  card: "", tab: "overview", all: {}, accepted: {}, done: {}, section: "", heading: "", memory: { kind: "", card: "", old: false, more: 60 },
+  card: "", tab: "overview", all: {}, accepted: {}, done: new Map(), drafts: new Map(), section: "", heading: "", memory: { kind: "", card: "", old: false, more: 60 },
 };
 export function use(model) {
   S.model = model;
@@ -83,7 +83,7 @@ const lacks = (c, ...codes) => c.toMove.missing.filter((m) => codes.includes(m.c
 const entered = (c, stage) => c.log.findLast((e) => e.to === stage);
 const failedChecks = (c) => (c.delivery ? c.delivery.pending.filter((p) => p.state === "failed") : []);
 const waiting = (c) => (c.delivery ? c.delivery.pending.filter((p) => p.state === "pending") : []);
-export const acceptedOf = (c) => waiting(c).map((p) => p.text).filter((x) => S.accepted[`${c.delivery.id}|${x}`]);
+export const acceptedOf = (c) => waiting(c).map((p) => p.text).filter((x) => S.accepted[`${c.id}|${c.delivery.id}|${x}`]);
 // The user can decide: the queue, the start or the delivery.
 export function decisionOf(c) {
   if (c.hold || c.mergedInto) return "";
@@ -105,13 +105,15 @@ export function linksOf(c) {
 
 // --- Text of a document --------------------------------------------------------------------------
 
-export const address = (link) => (S.model.live ? `/files/${link.rel.split("/").map(encodeURIComponent).join("/")}` : link.href || "");
+// Names come from the documents: only what is really in the list counts.
+const own = (list, name) => (Object.hasOwn(list, name) ? list[name] : undefined);
+export const address = (link) => (S.model.live ? `${S.model.files}${link.rel.split("/").map(encodeURIComponent).join("/")}` : link.href || "");
 const picture = (link) => (S.model.live ? address(link) : S.model.images?.[link.rel] || "");
 function handlers(links, card) {
   return {
     diagram: t("Diagram"), prefix: "s-",
     image: (name, alt) => {
-      const link = links[name];
+      const link = own(links, name);
       const src = link?.kind === "image" ? picture(link) : "";
       if (src) return button(`<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`, "image", { v: src, cls: "shot", "aria-label": t("Open the image: {name}", { name: alt || name }), "data-title": alt || link.path });
       const why = !link || link.kind === "missing" ? t("This image does not exist: {path}", { path: link?.path || name }) : link.kind === "image" ? t("This image is too large for a copy: {path}", { path: link.path }) : t("This image is outside .kondo/: {path}", { path: link.path });
@@ -119,7 +121,7 @@ function handlers(links, card) {
     },
     link: (name, html) => {
       if (name.startsWith("#")) return button(html, "jump", { v: name.slice(1), cls: "lk" });
-      const link = links[name];
+      const link = own(links, name);
       if (!link || link.kind === "missing" || link.kind === "outside") return button(html, "missing", { v: link?.path || name, cls: "lk broken" });
       if (link.kind === "card") return button(html, "open", { id: link.card, v: link.tab, cls: "lk" });
       if (link.kind === "code" || !S.model.live) return link.href ? `<a href="${esc(link.href)}" target="_blank" rel="noopener">${html}</a>` : button(html, "path", { v: link.path, cls: "lk" });
@@ -281,7 +283,7 @@ export function boardHtml() {
   else {
     const lanes = [...model.areas.map((a) => a.slug), ""].map((slug) => [slug, cols.map((s) => column(s, hits).filter((c) => areaOf(c.area).slug === slug))]).filter(([, by]) => by.some((x) => x.length));
     body = `<div class="board" ${grid}>${cols.map((s) => `<div class="colwrap ${dimmed(s)}" data-col="${NAME[s]}">${head(s)}</div>`).join("")}</div>${lanes.map(([slug, by]) => {
-      const open = !S.closed[slug || "-"];
+      const open = !S.closed[`a-${slug || "-"}`];
       return `<section class="lane"><h3>${button(`${open ? ICON.down : ICON.right}${icon(slug, "", 18)}${esc(areaOf(slug).name)}<span class="num">${by.flat().length}</span>`, "lane", { v: slug || "-", cls: "lanehd", "aria-expanded": String(open) })}</h3>${open ? `<div class="board" ${grid}>${by.map((list, i) => `<div class="colwrap ${dimmed(cols[i])}">${columnHtml(cols[i], list, hits, true)}</div>`).join("")}</div>` : ""}</section>`;
     }).join("")}`;
   }
@@ -345,20 +347,21 @@ function stateOf(c) {
   }[c.stage];
 }
 
+export const keyOf = (q) => (q.id ? `^${q.id}` : q.text);
 function questionBody(c, q) {
-  const key = q.id || q.text;
+  const key = keyOf(q);
   return `<div class="qa">${q.options.length ? `<div class="opts">${q.options.map((o) => button(esc(o), "answer", { id: key, v: o })).join("")}</div>` : ""}<form class="own" data-act="answer" data-id="${esc(key)}"><input type="text" name="a-${esc(key)}" maxlength="500" aria-label="${esc(t("Your answer to: {q}", { q: q.text }))}" placeholder="${esc(q.options.length ? t("Or write your own answer") : t("Write your answer"))}"><button type="submit" class="btn" data-act="own" data-id="${esc(key)}">${esc(t("Save answer"))}</button></form></div>`;
 }
 
 // The steps of the user, in order: required ones, optional ones and the decision that closes them.
 export function stepsOf(c) {
-  const need = (S.done[c.id] || []).filter((x) => x.stage === c.stage).map((x) => ({ ...x, done: true }));
+  const need = (S.done.get(c.id) || []).filter((x) => x.stage === c.stage).map((x) => ({ ...x, done: true }));
   const extra = [];
   const kind = decisionOf(c);
   const marked = (k) => c.steps.includes(k);
   const three = button(esc(t("Resume")), "resume") + button(esc(t("Pause…")), "pause") + button(esc(t("Archive…")), "archive");
   if (stopped(c)) (kind ? extra : need).push({ k: "stopped", title: c.pace.state === "back" ? t("The pause ended: resume, pause again or archive?") : t("Resume, pause or archive?"), sub: c.pace.state === "back" ? c.hold : `${plural(c.pace.days, "No change for {n} day.", "No change for {n} days.")}${c.questions.length ? ` ${t("Answering a question also resumes it.")}` : ""}`, acts: three });
-  if (c.stage !== "idea" && !closed(c) && !c.hold) for (const q of c.questions) (kind && kind !== "review" ? extra : need).push({ k: `q-${q.id || q.text}`, title: q.text, body: questionBody(c, q) });
+  if (c.stage !== "idea" && !closed(c) && !c.hold) for (const q of c.questions) (kind && kind !== "review" ? extra : need).push({ k: `q-${keyOf(q)}`, title: q.text, body: questionBody(c, q) });
   if (kind === "review") {
     const items = waiting(c);
     const yes = acceptedOf(c);
@@ -439,15 +442,30 @@ function opening(c) {
   return at < 0 && !flow ? "" : documentHtml(`${at < 0 ? "" : lines.slice(at, end).join("\n")}\n\n${flow}`, c.links, c);
 }
 function shots(c) {
-  const list = c.plan.images.map((i) => ({ ...i, link: c.links[i.target] }));
+  const list = c.plan.images.map((i) => ({ ...i, link: own(c.links, i.target) }));
   if (!list.length) return "";
   const show = S.all.shots ? list : list.slice(0, 4);
   return section(t("Screens"), list.length, `<div class="shots">${show.map((i) => handlers(c.links, c).image(i.target, i.text)).join("")}</div>${list.length > 4 ? button(esc(S.all.shots ? t("Show fewer") : t("Show all {n}", { n: list.length })), "all", { v: "shots", cls: "more", "aria-expanded": String(Boolean(S.all.shots)) }) : ""}`);
 }
 
+// Cards that speak of the same subject: the rarer the words in common, the closer they are.
+const wordsOf = (c) => new Set(fold(`${c.title} ${c.summary}`).match(/[a-z0-9]{4,}/g) || []);
+export function similar(c) {
+  const linked = new Set([c.id, ...linksOf(c).map((l) => l.card.id)]);
+  const all = S.model.cards.filter((o) => !o.mergedInto).map((o) => ({ o, words: wordsOf(o) }));
+  const own_ = wordsOf(c);
+  const weight = new Map([...own_].map((w) => [w, Math.log(all.length / all.filter((x) => x.words.has(w)).length)]));
+  return all.filter((x) => !linked.has(x.o.id)).map((x) => ({ o: x.o, common: [...own_].filter((w) => x.words.has(w) && weight.get(w) > 1) }))
+    .filter((x) => x.common.length > 1).sort((a, b) => b.common.reduce((n, w) => n + weight.get(w), 0) - a.common.reduce((n, w) => n + weight.get(w), 0)).slice(0, 3).map((x) => x.o);
+}
+const similarRows = (c) => {
+  const list = similar(c);
+  return list.length ? section(t("Similar cards"), "", `<div class="srows">${list.map((o) => sideRow(iconOf(o, 18), o.title, o.mergedInto ? "" : NAME[o.stage], "open", { id: o.id })).join("")}</div>`) : "";
+};
+
 function overview(c) {
   const text = (x) => `<p class="tx">${line(x, c)}</p>`;
-  if (c.stage === "idea") return section(t("What it is"), "", c.summary ? text(c.summary) : dim(t("No summary yet."))) + (c.questions.length ? section(t("Open questions"), c.questions.length, `<div class="qlist">${c.questions.map((q) => `<div><h4>${esc(q.text)}</h4>${questionBody(c, q)}</div>`).join("")}</div>`, t("They can wait until we define this card.")) : "") + noteRows(c);
+  if (c.stage === "idea") return section(t("What it is"), "", c.summary ? text(c.summary) : dim(t("No summary yet."))) + (c.questions.length ? section(t("Open questions"), c.questions.length, `<div class="qlist">${c.questions.map((q) => `<div><h4>${esc(q.text)}</h4>${questionBody(c, q)}</div>`).join("")}</div>`, t("They can wait until we define this card.")) : "") + noteRows(c) + similarRows(c);
   let html = "";
   if (c.stage === "shaping" || c.stage === "ready") html += section(t("What it will do"), "", c.design.exists ? opening(c) : dim(t("The Design is not written yet.")));
   if (c.stage === "building") {
@@ -527,10 +545,10 @@ function prototype(c) {
   if (at < 0) return "";
   const part = c.design.text.slice(at).replace(/^.*\n/, "").split(/^##\s/m)[0];
   const images = Object.entries(c.links).filter(([name, l]) => l.kind === "image" && part.includes(`](${name}`));
-  const page = [...part.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => [m[1], c.links[m[2]]]).find(([, l]) => l?.kind === "page");
+  const page = [...part.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => [m[1], own(c.links, m[2])]).find(([, l]) => l?.kind === "page");
   const open = page ? page[1] : (() => {
     const named = part.match(/`([^`]+\.html?)`/)?.[1];
-    return named && c.links[named]?.kind === "page" ? c.links[named] : null;
+    return named && own(c.links, named)?.kind === "page" ? own(c.links, named) : null;
   })();
   if (!images.length && !open) return "";
   const src = images.length ? picture(images[0][1]) : "";
@@ -560,7 +578,7 @@ export function sheetHtml(c) {
   const tabs = tabsOf(c);
   if (!tabs.some(([k]) => k === S.tab)) S.tab = "overview";
   const menu = [!closed(c) && !c.hold && ["pause", t("Pause…")], c.hold && !c.mergedInto && !closed(c) && ["resume", t("Resume")], c.stage !== "archived" && ["archive", t("Archive…")], c.stage === "archived" && !c.mergedInto && !entered(c, "done") && ["back", t("Bring it back to Shaping")], ["copyid", t("Copy the id")]].filter(Boolean);
-  return `<header class="top"><span class="crumb">${iconOf(c, 24)}<b style="color:${colorOf(a)}">${esc(a.name)}</b><code>${esc(c.id)}</code></span><span class="tools"><span class="pin off" id="pin">${decideButtons(c, "btn")}</span><details class="menu"><summary class="btn">${esc(t("Actions"))}${ICON.down}</summary><div>${menu.map(([act, label]) => button(esc(label), act, { v: c.id, cls: "" })).join("")}</div></details>${button(ICON.close, "close", { cls: "iconbtn", "aria-label": t("Close the card") })}</span></header>
+  return `<header class="top"><span class="crumb">${iconOf(c, 24)}<b style="color:${colorOf(a)}">${esc(a.name)}</b><code>${esc(c.id)}</code></span><span class="tools"><span class="pin off" id="pin">${decideButtons(c, "btn")}</span><details class="menu"><summary class="btn" id="menu">${esc(t("Actions"))}${ICON.down}</summary><div>${menu.map(([act, label]) => button(esc(label), act, { v: c.id, cls: "" })).join("")}</div></details>${button(ICON.close, "close", { cls: "iconbtn", "aria-label": t("Close the card") })}</span></header>
   <div class="body" id="body"><div class="intro"><h2 id="dtitle" tabindex="-1">${esc(c.title)}</h2>${c.summary ? `<p class="sum">${esc(c.summary)}</p>` : ""}${rail(c)}${turnHtml(c)}</div>
   <div class="tabs" role="tablist" aria-label="${esc(t("Parts of the card"))}">${tabs.map(([k, label, n]) => button(`${esc(label)}${n ? `<small>${n}</small>` : ""}`, "tab", { v: k, cls: "", role: "tab", name: `t-${k}`, "aria-selected": String(S.tab === k), "aria-controls": "panel", tabindex: S.tab === k ? "0" : "-1" }).replace(` name="t-${k}"`, ` id="t-${k}"`)).join("")}</div>
   <div class="split"><div class="main" role="tabpanel" id="panel" aria-labelledby="t-${S.tab}">${tabHtml(c)}</div><aside aria-label="${esc(t("About the card"))}">${sideHtml(c)}</aside></div></div>`;

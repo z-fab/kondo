@@ -1,5 +1,5 @@
 // The page of the board: puts the screens in place, handles clicks and keys, and talks to the server.
-import { S, ICON, acceptedOf, boardHtml, canApprove, daysIn, decisionOf, documentHtml, filterHtml, linksOf, memoryHits, memoryHtml, projectHtml, say, search, sheetHtml, stepsOf, summaryHtml, tabsOf, use, whereCounts, whereHtml } from "./screens.mjs";
+import { S, ICON, acceptedOf, boardHtml, canApprove, daysIn, decisionOf, documentHtml, filterHtml, keyOf, linksOf, memoryHits, memoryHtml, projectHtml, say, search, sheetHtml, stepsOf, summaryHtml, tabsOf, use, whereCounts, whereHtml } from "./screens.mjs";
 import { esc } from "./markdown.mjs";
 import { date, language, plural, reason, t } from "./words.mjs";
 
@@ -39,8 +39,7 @@ const pages = {
 // A redraw keeps what the person is doing: the focus, what is typed in a field and the scroll.
 function draw(where = "all") {
   const focus = document.activeElement;
-  const mark = focus && focus !== document.body ? { id: focus.id, name: focus.name, act: focus.dataset?.act, v: focus.dataset?.v, card: focus.dataset?.id, from: focus.selectionStart, to: focus.selectionEnd, root: focus.closest("dialog, aside, header, main")?.id } : null;
-  const drafts = new Map([...document.querySelectorAll("#sheet input[type=text], #sheet textarea")].map((e) => [`${S.card}|${e.name}`, e.value]));
+  const mark = focus && focus !== document.body ? { id: focus.id, name: focus.name, act: focus.dataset?.act, v: focus.dataset?.v, card: focus.dataset?.id, from: focus.selectionStart, to: focus.selectionEnd, root: focus.closest("#dialog, #sheet, #where, #bar, #main")?.id } : null;
   const scroll = { x: $("cols")?.scrollLeft || 0, body: $("body")?.scrollTop || 0, where: $("where").scrollTop, menu: $("sheet").querySelector(".menu")?.open, details: [...document.querySelectorAll("details[open]")].map((d) => d.closest("li")?.id).filter(Boolean) };
   if (where === "all") {
     $("bar").innerHTML = header();
@@ -52,15 +51,21 @@ function draw(where = "all") {
   const card = S.by.get(S.card);
   if (card) {
     const same = $("sheet").dataset.card === card.id;
-    $("sheet").innerHTML = sheetHtml(card);
+    // Whatever happens, what is on the screen is this card and not the one before.
+    try {
+      $("card").innerHTML = sheetHtml(card);
+    } catch (error) {
+      console.error(error);
+      $("card").innerHTML = `<header class="top"><h2 id="dtitle" tabindex="-1">${esc(card.title)}</h2><button type="button" class="iconbtn" data-act="close" aria-label="${esc(t("Close the card"))}">${ICON.close}</button></header><div class="body" id="body"><p class="intro">${esc(t("This card could not be shown. Read it with “kondo brief {id}”.", { id: card.id }))}</p></div>`;
+    }
     $("sheet").dataset.card = card.id;
     if (!$("sheet").open) {
       $("sheet").showModal();
       $("dtitle").focus({ preventScroll: true });
     }
     $("body").scrollTop = same ? scroll.body : 0;
-    for (const e of document.querySelectorAll("#sheet input[type=text]")) if (drafts.has(`${card.id}|${e.name}`)) e.value = drafts.get(`${card.id}|${e.name}`);
-    if (same && scroll.menu) $("sheet").querySelector(".menu").open = false;
+    for (const e of document.querySelectorAll("#card input[type=text]")) e.value = S.drafts.get(`${card.id}|${e.name}`) ?? e.value;
+    if (same && scroll.menu && $("sheet").querySelector(".menu")) $("sheet").querySelector(".menu").open = true;
     watchDecision();
   } else if ($("sheet").open) $("sheet").close();
   for (const id of scroll.details) document.getElementById(id)?.querySelector("details")?.setAttribute("open", "");
@@ -120,6 +125,7 @@ function read() {
 
 let opener = null;
 function open(id, tab = "overview") {
+  quiet = 0;
   if (!S.card) opener = { id, at: document.activeElement?.closest("#where") ? "where" : "main" };
   Object.assign(S, { card: id, tab: tab || "overview", where: false, all: {} });
   $("dialog").close();
@@ -141,14 +147,20 @@ function close() {
 // --- Dialogs and messages ------------------------------------------------------------------------
 
 let clock;
+const hush = () => document.querySelectorAll(".toast").forEach((e) => (e.innerHTML = ""));
 function toast(text, bad = false) {
   clearTimeout(clock);
-  $("toast").innerHTML = `<div class="${bad ? "bad" : ""}">${esc(text)}<button type="button" class="iconbtn" data-act="hush" aria-label="${esc(t("Close"))}">${ICON.close}</button></div>`;
-  clock = setTimeout(() => ($("toast").innerHTML = ""), bad ? 12000 : 5000);
+  // While a dialog is open the page behind it is silent: the message goes inside.
+  const box = $("sheet").open ? $("sheet").querySelector(".toast") : $("toast");
+  hush();
+  box.innerHTML = `<div class="${bad ? "bad" : ""}">${esc(text)}<button type="button" class="iconbtn" data-act="hush" aria-label="${esc(t("Close"))}">${ICON.close}</button></div>`;
+  clock = setTimeout(hush, bad ? 12000 : 5000);
 }
 let submit = null;
+let opened = 0;
 function ask(title, body, { ok, danger = false, wide = false, run = null } = {}) {
   submit = run;
+  opened = performance.now();
   $("dialog").className = `dialog ${wide ? "wide" : ""}`;
   $("dialog").innerHTML = `<form method="dialog"><header><h2 id="mtitle" tabindex="-1">${esc(title)}</h2><button type="button" class="iconbtn" data-act="cancel" aria-label="${esc(t("Close"))}">${ICON.close}</button></header><div class="dbody">${body}<p class="bad" id="derr" role="alert" hidden></p></div>${ok ? `<footer><button type="button" class="btn" data-act="cancel">${esc(t("Cancel"))}</button><button type="submit" class="btn ${danger ? "danger" : "primary"}">${esc(ok)}</button></footer>` : ""}</form>`;
   if (!$("dialog").open) $("dialog").showModal();
@@ -165,14 +177,18 @@ const tell = (text) => ask(t("Say it in the chat"), `<p>${esc(t("This is a copy 
 // --- Changes -------------------------------------------------------------------------------------
 
 let busy = false;
+// Right after a decision the next button may be under the same finger: a double click must not decide twice.
+let quiet = 0;
+const DECIDES = new Set(["decide", "approve", "changes", "answer", "own", "mark", "accept", "resume", "back"]);
 async function act(action, fields, { message = "", chat = "" } = {}) {
   if (!S.model.live) return tell(chat), false;
   if (busy) return false;
   busy = true;
   document.body.classList.add("busy");
   try {
-    const res = await fetch("/api/act", { method: "POST", headers: { "Content-Type": "application/json", "X-Kondo-Token": TOKEN }, body: JSON.stringify({ action, ...fields }) });
+    const res = await fetch("api/act", { method: "POST", headers: { "Content-Type": "application/json", "X-Kondo-Token": TOKEN }, body: JSON.stringify({ action, ...fields }) });
     const data = await res.json();
+    quiet = performance.now() + 600;
     if (data.board) use(data.board);
     if (!data.ok) {
       const text = data.missing?.length ? data.missing.map(reason).join(" ") : t(data.error);
@@ -183,6 +199,7 @@ async function act(action, fields, { message = "", chat = "" } = {}) {
     }
     $("dialog").close();
     draw();
+    if (!data.board) setTimeout(follow, 0);
     if (message) toast(message);
     // What was clicked may be gone: the focus goes to what comes next.
     if (S.card && document.activeElement === document.body) toTurn();
@@ -198,21 +215,27 @@ async function act(action, fields, { message = "", chat = "" } = {}) {
   }
 }
 // What was just answered stays in the list as a finished step, so the count makes sense.
-const remember = (c, entry) => ((S.done[c.id] ??= []).push({ stage: c.stage, ...entry }), entry);
+const doneOf = (c) => S.done.get(c.id) || S.done.set(c.id, []).get(c.id);
+const remember = (c, entry) => (doneOf(c).push({ stage: c.stage, ...entry }), entry);
 const here = () => S.by.get(S.card);
 const toTurn = () => $("yt")?.focus({ preventScroll: true });
 
 async function sendAnswer(c, key, text) {
-  const q = c.questions.find((x) => (x.id || x.text) === key);
+  const q = c.questions.find((x) => keyOf(x) === key);
   const answer = text.trim();
   if (!q) return;
-  if (!answer) return toast(t("Write the answer first."), true);
+  if (!answer) {
+    const input = document.querySelector(`#card [name="${css(`a-${key}`)}"]`);
+    input?.setAttribute("aria-invalid", "true");
+    input?.focus();
+    return toast(t("Write the answer first."), true);
+  }
   const entry = { k: `q-${key}`, title: q.text, answer };
-  const list = (S.done[c.id] ??= []);
+  const list = doneOf(c);
   remember(c, entry);
   const done = await act("answer", { id: c.id, question: key, answer }, { message: t("Answer saved"), chat: t("About “{title}”: {question} {answer}", { title: c.title, question: q.text, answer }) });
   if (!done) list.splice(list.findIndex((x) => x.k === entry.k), 1), draw("card");
-  else toTurn();
+  else S.drafts.delete(`${c.id}|a-${key}`), draw("card"), toTurn();
 }
 
 const DO = {
@@ -221,7 +244,7 @@ const DO = {
   open: ({ id, v }) => open(id, v),
   close,
   cancel: () => $("dialog").close(),
-  hush: () => ($("toast").innerHTML = ""),
+  hush,
   where: () => {
     S.where = !S.where;
     draw();
@@ -235,7 +258,7 @@ const DO = {
   area: ({ v }) => ((S.area = v), draw()),
   stage: ({ v }) => ((S.stage = S.stage === v ? "" : v), v === "idea" && S.stage && (S.ideas = true), v === "archived" && S.stage && (S.archived = true), draw()),
   group: () => ((S.grouped = !S.grouped), keep.set("group", S.grouped ? "1" : ""), draw()),
-  lane: ({ v }) => ((S.closed[v] = !S.closed[v]), draw()),
+  lane: ({ v }) => ((S.closed[`a-${v}`] = !S.closed[`a-${v}`]), draw()),
   ideas: () => ((S.ideas = !S.ideas), draw(), document.querySelector("[data-act=ideas]")?.focus({ preventScroll: true })),
   archived: () => ((S.archived = !S.archived), draw(), S.archived && ($("cols").scrollLeft = 1e5), document.querySelector("[data-act=archived]")?.focus({ preventScroll: true })),
   clear: () => ((S.q = ""), draw(), $("q").focus()),
@@ -304,8 +327,9 @@ const DO = {
     if (await act("step", { id: c.id, step: v, done: !c.steps.includes(v) })) toTurn();
   },
   accept: ({ v }) => {
-    const key = `${here().delivery.id}|${v}`;
+    const key = `${S.card}|${here().delivery.id}|${v}`;
     S.accepted[key] = !S.accepted[key];
+    quiet = performance.now() + 400;
     draw("card");
     toTurn();
   },
@@ -365,14 +389,15 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   const menu = document.querySelector(".menu[open]");
   if (menu && !e.target.closest(".menu summary")) menu.open = false;
-  if (S.where && !e.target.closest("#where, .wherebtn, dialog, #toast")) {
+  if (S.where && !e.target.closest("#where, .wherebtn, dialog, .toast")) {
     S.where = false;
     draw("card");
     document.querySelector(".wherebtn").setAttribute("aria-expanded", "false");
   }
+  if (el && DECIDES.has(el.dataset.act) && performance.now() < quiet) return e.preventDefault();
   if (el && el.tagName !== "FORM" && el.dataset.act !== "own" && el.tagName !== "SELECT") DO[el.dataset.act]?.({ ...el.dataset }, el);
   else if (e.target === $("sheet")) close();
-  else if (e.target === $("dialog")) $("dialog").close();
+  else if (e.target === $("dialog") && performance.now() > opened + 500) $("dialog").close();
 });
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -381,6 +406,8 @@ document.addEventListener("submit", async (e) => {
   return submit?.(Object.fromEntries(new FormData(form)));
 });
 document.addEventListener("input", (e) => {
+  // What is typed belongs to its card and question, and stays while the page is open.
+  if (e.target.closest("#card .own")) return e.target.removeAttribute("aria-invalid"), void S.drafts.set(`${S.card}|${e.target.name}`, e.target.value);
   if (e.target.id !== "q") return;
   S.q = e.target.value;
   S.memory.more = 60;
@@ -445,7 +472,7 @@ addEventListener("resize", () => $("cols") && edges());
 async function follow() {
   if (document.hidden || busy) return;
   try {
-    const data = await (await fetch(`/api/board?stamp=${S.model.stamp}`)).json();
+    const data = await (await fetch(`api/board?stamp=${S.model.stamp}`)).json();
     if (busy || data.same || !data.board) return;
     use(data.board);
     draw();

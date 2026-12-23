@@ -55,7 +55,7 @@ function full(t_) {
 }
 const draw = (repo, live = true) => {
   ui.use(boardData(repo, { live }));
-  Object.assign(ui.S, { page: "board", q: "", area: "*", ideas: true, archived: true, card: "", tab: "overview", section: "", accepted: {}, done: {}, all: {} });
+  Object.assign(ui.S, { page: "board", q: "", area: "*", ideas: true, archived: true, card: "", tab: "overview", section: "", accepted: {}, done: new Map(), drafts: new Map(), all: {} });
 };
 function everything() {
   const out = [ui.summaryHtml(), ui.filterHtml(), ui.boardHtml(), ui.whereHtml(), ui.memoryHtml(), ui.projectHtml()];
@@ -108,7 +108,7 @@ test("every phrase of the board has its Portuguese, and none is left over", (t_)
   for (const m of words.slice(words.indexOf("const REASONS"), words.indexOf("let lang")).matchAll(/\w+: "((?:[^"\\]|\\.)*)"/g)) t(m[1]);
   assert.deepEqual([...missed], []);
   const keys = [...words.slice(0, words.indexOf("const REASONS")).matchAll(/"((?:[^"\\]|\\.)*)": "(?:[^"\\]|\\.)*"/g)].map((m) => m[1]);
-  assert.deepEqual(keys.filter((k) => !source.includes(`"${k}"`) && !words.slice(words.indexOf("const REASONS")).includes(`"${k}"`) && k !== "The page is out of date: reload it."), []);
+  assert.deepEqual(keys.filter((k) => !source.includes(`"${k}"`) && !words.slice(words.indexOf("const REASONS")).includes(`"${k}"`) && k !== "This page is of a board that stopped. Open it again with “kondo board”."), []);
   assert.equal(new Set(keys).size, keys.length);
 });
 
@@ -124,7 +124,7 @@ test("your turn: what each stage asks, in order", (t_) => {
   const repo = full(t_);
   draw(repo);
   const at = (id) => ui.stepsOf(ui.S.by.get(id));
-  assert.deepEqual(at("asking").need.map((s) => s.k), ["stopped", "q-q111", "q-q222"]);
+  assert.deepEqual(at("asking").need.map((s) => s.k), ["stopped", "q-^q111", "q-^q222"]);
   assert.deepEqual([at("good").need.map((s) => s.k), at("good").kind], [["read"], "queue"]);
   assert.equal(at("queued").kind, "start");
   assert.deepEqual([at("given").need.map((s) => s.k), at("given").kind], [["try", "accept"], "review"]);
@@ -186,8 +186,10 @@ async function live(t_, repo) {
   const s = await startServer(repo);
   t_.after(() => s.server.close());
   const { port } = s.server.address();
+  // The secret part of the addresses is left out in the tests; "!" sends the address as it is.
+  const at = (u) => (u.startsWith("!") ? u.slice(1) : u.startsWith("/files/") ? s.files + u.slice(7) : s.home + u.slice(1));
   const send = (method, url, { headers = {}, body } = {}) => new Promise((ok, no) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path: url, headers: { Host: `127.0.0.1:${port}`, ...headers }, agent: false }, (res) => {
+    const req = http.request({ host: "127.0.0.1", port, method, path: at(url), headers: { Host: `127.0.0.1:${port}`, ...headers }, agent: false }, (res) => {
       const parts = [];
       res.on("data", (c) => parts.push(c)).on("end", () => {
         const text = Buffer.concat(parts).toString("utf8");
@@ -302,4 +304,115 @@ test("an open page learns that a file changed", async (t_) => {
   assert.ok((await s.send("GET", `/api/board?stamp=${stamp}`)).json.board);
   ask(repo, { id: "asking", question: "Another?" });
   setCard(repo, { id: "asking", next: "go" });
+});
+
+// --- From the review of the board ----------------------------------------------------------------
+
+const planOf = (repo, id) => path.join(paths(repo).cards, id, "plan.md");
+const card = async (s, id) => (await s.send("GET", "/api/board")).json.board.cards.find((c) => c.id === id);
+
+test("a click made for one stage does nothing in another", async (t_) => {
+  const repo = full(t_);
+  const s = await live(t_, repo);
+  const before = bytes(paths(repo).cards);
+  const good = await card(s, "good");
+  for (const [action, fields] of [["changes", { delivery: "00000000", adjust: ["Darker"] }], ["start", { design: good.design.hash }], ["approve", { delivery: "00000000" }], ["back", {}]]) {
+    const r = await s.act(action, { id: "good", ...fields });
+    assert.deepEqual([r.status, r.json.missing[0].code], [409, "other_stage"], action);
+  }
+  assert.deepEqual(bytes(paths(repo).cards), before);
+});
+
+test("a document that is a link out of .kondo/ is not read, and check says so", async (t_) => {
+  const repo = full(t_);
+  const secret = path.join(repo, "secret.txt");
+  fs.writeFileSync(secret, "SECRET words\n");
+  fs.mkdirSync(paths(repo).cache, { recursive: true });
+  fs.writeFileSync(path.join(paths(repo).cache, "hidden.md"), "SECRET cache\n");
+  const dir = path.join(paths(repo).cards, "good");
+  for (const [name, to] of [["design.md", secret], ["plan.md", path.join(paths(repo).cache, "hidden.md")]]) {
+    fs.rmSync(path.join(dir, name));
+    fs.symlinkSync(to, path.join(dir, name));
+  }
+  fs.mkdirSync(paths(repo).project, { recursive: true });
+  fs.symlinkSync(secret, path.join(paths(repo).project, "architecture.md"));
+  fs.mkdirSync(path.join(paths(repo).cards, "leak"));
+  fs.symlinkSync(secret, path.join(paths(repo).cards, "leak", "leak.md"));
+  assert.doesNotMatch(JSON.stringify(boardData(repo, { live: true })), /SECRET/);
+  const { checkProject } = await import("../lib/check.mjs").then((m) => ({ checkProject: m.checkProject || m.check || m.checkAll }));
+  assert.equal(JSON.stringify(checkProject(repo)).match(/"outside"/g).length, 2);
+});
+
+test("a page that does not know the secret address finds nothing", async (t_) => {
+  const repo = full(t_);
+  const s = await live(t_, repo);
+  for (const [u, status] of [["!/", 403], ["!/api/board", 404], ["!/files/cards/written/refs/a.png", 404], [`!${s.files}api/board`, 404]]) {
+    const r = await s.send("GET", u);
+    assert.equal(r.status, status, u);
+    assert.ok(!r.text.includes(s.token) && !r.text.includes(s.home) && !r.text.includes("written"), u);
+  }
+  assert.equal((await s.send("POST", "!/api/act", { headers: s.good, body: "{}" })).status, 403);
+  // A page of .kondo/ sees its own address, and it must not lead to the board.
+  assert.notEqual(s.home, s.files);
+  assert.equal((await s.send("GET", "/files/cards/written/refs/a.png")).status, 200);
+});
+
+test("accepting on one card says nothing about another with the same delivery", (t_) => {
+  const repo = full(t_);
+  putCard(repo, "twin", { status: "building", design: "It does this.\n", plan: DONE });
+  const ref = readCard(repo, "given").delivery;
+  moveCard(repo, { id: "twin", to: "review", ref, note: "It works" });
+  draw(repo);
+  const [a, b] = ["given", "twin"].map((id) => ui.S.by.get(id));
+  assert.notEqual(a.delivery.id, b.delivery.id);
+  ui.S.accepted[`given|${a.delivery.id}|not run`] = true;
+  assert.deepEqual([ui.acceptedOf(a), ui.acceptedOf(b)], [["not run"], []]);
+});
+
+test("a checkout delivered without a record of its files cannot be approved", (t_) => {
+  const repo = full(t_);
+  putCard(repo, "bare", { status: "review", fields: { delivery: "checkout" }, design: "It does this.\n", plan: DONE });
+  const { delivery } = boardData(repo).cards.find((c) => c.id === "bare");
+  assert.match(delivery.changed, /no record/);
+  assert.throws(() => moveCard(repo, { id: "bare", to: "done", delivery: delivery.id, accept: ["not run"], userSaid: "ok" }), /cannot be compared/);
+});
+
+test("names of cards, areas and links are only names", (t_) => {
+  const repo = full(t_);
+  for (const id of ["constructor", "tostring", "valueof"]) putCard(repo, id, { design: "[a](constructor) ![b](toString) [c](__proto__)\n", body: "## Open questions\n- [ ] Red?\n" });
+  draw(repo);
+  for (const id of ["constructor", "tostring", "valueof"]) for (const tab of ["overview", "design", "plan"]) {
+    Object.assign(ui.S, { card: id, tab });
+    assert.match(ui.sheetHtml(ui.S.by.get(id)), new RegExp(`<code>${id}</code>`));
+  }
+});
+
+test("what was written is not reported as refused when the board cannot be read again", async (t_) => {
+  const repo = full(t_);
+  const s = await live(t_, repo);
+  fs.symlinkSync(path.join(repo, "nowhere"), path.join(paths(repo).cards, "written", "refs", "dead.md"));
+  fs.appendFileSync(path.join(paths(repo).cards, "written", "design.md"), "\n[dead](refs/dead.md)\n");
+  assert.equal((await s.act("resume", { id: "paused" })).status, 200);
+  fs.rmSync(paths(repo).areas);
+  fs.mkdirSync(paths(repo).areas);
+  const r = await s.act("pause", { id: "asking", why: "later", until: "2027-01-01" });
+  assert.deepEqual([r.status, r.json.ok, r.json.board], [200, true, undefined]);
+  assert.equal(readCard(repo, "asking").hold, "later");
+});
+
+test("a question is found by its id before its place", async (t_) => {
+  const repo = tempRepo(t_);
+  putCard(repo, "a", { body: "## Open questions\n- [ ] First? <!-- ^zz11 -->\n- [ ] Second? <!-- ^0001 -->\n- [ ] Second? And third? <!-- ^zz33 -->\n" });
+  const { pickQuestion } = await import("../lib/memory.mjs");
+  const c = readCard(repo, "a");
+  assert.deepEqual(["^0001", "0001", "1", "3", "Second?"].map((q) => pickQuestion(c, q).id), ["0001", "0001", "zz11", "zz33", "0001"]);
+});
+
+test("an idea shows the cards that speak of the same subject", (t_) => {
+  const repo = full(t_);
+  putCard(repo, "one", { status: "idea", fields: { title: "Newsletter with weekly summary", summary: "Send the best articles" } });
+  putCard(repo, "two", { status: "done", fields: { title: "Weekly newsletter", summary: "Delivered by email" } });
+  draw(repo);
+  assert.deepEqual(ui.similar(ui.S.by.get("one")).map((c) => c.id), ["two"]);
+  assert.deepEqual(ui.similar(ui.S.by.get("empty")), []);
 });

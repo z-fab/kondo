@@ -129,7 +129,7 @@ export function checkoutChanged(repo, card) {
 // --- Identity ------------------------------------------------------------------------------------
 
 export function identity(card, plan, { ref = card.delivery, hash = card.doc.data.checkout_hash || "", round = card.log.filter((e) => e.to === "review").length } = {}) {
-  return sha(JSON.stringify([ref, ref === "checkout" ? hash : "", round,
+  return sha(JSON.stringify([card.id, ref, ref === "checkout" ? hash : "", round,
     plan.tasks.map((t) => [t.text, t.state, t.why]), plan.checks.map((c) => [c.kind, c.text, c.state, c.proof?.command || "", c.proof?.result || c.result])]), 8);
 }
 
@@ -139,7 +139,8 @@ export function deliveryOf(repo, card, plan, { checkFiles = card.stage === "revi
   if (!["review", "done"].includes(card.stage)) return null;
   const now = identity(card, plan);
   const stored = card.doc.data.delivery_id || "";
-  const changed = checkFiles && checkoutChanged(repo, card) ? "the delivered files changed" : stored && stored !== now ? "the Plan changed" : "";
+  const unknown = checkFiles && card.delivery === "checkout" && !card.doc.data.checkout_hash;
+  const changed = unknown ? "the delivered files cannot be compared (there is no record of them)" : checkFiles && checkoutChanged(repo, card) ? "the delivered files changed" : stored && stored !== now ? "the Plan changed" : "";
   return {
     id: stored || now, ref: card.delivery, commit: card.doc.data.delivery_commit || "", changed,
     pending: plan.checks.filter((c) => c.state !== "passed").map((c) => ({ text: c.text, state: c.state, kind: c.kind })),
