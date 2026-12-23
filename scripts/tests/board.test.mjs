@@ -436,3 +436,12 @@ test("an empty list of delivered files proves nothing", (t_) => {
   putCard(repo, "none", { status: "review", fields: { delivery: "checkout", checkout_hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", checkout_paths: "[]" }, design: "It does this.\n", plan: DONE });
   assert.ok(boardData(repo).cards.find((c) => c.id === "none").delivery.changed);
 });
+
+test("a delivery whose Plan is gone cannot be approved", (t_) => {
+  const repo = full(t_);
+  for (const how of [(p) => fs.rmSync(p), (p) => fs.symlinkSync("nowhere.md", p)]) {
+    how(planOf(repo, "given"));
+    const { delivery } = boardData(repo).cards.find((c) => c.id === "given");
+    assert.throws(() => moveCard(repo, { id: "given", to: "done", delivery: delivery.id, userSaid: "ok" }), /there is no Plan/);
+  }
+});

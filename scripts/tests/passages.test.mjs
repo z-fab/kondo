@@ -5,7 +5,7 @@ import path from "node:path";
 import { readCard, STAGES } from "../lib/store.mjs";
 import { decisionsOf } from "../lib/memory.mjs";
 import { readPlan } from "../lib/docs.mjs";
-import { PASSAGES } from "../lib/gates.mjs";
+import { load, notices, PASSAGES } from "../lib/gates.mjs";
 import { answer, ask, createCard, markStep, moveCard, note, setCard } from "../lib/actions.mjs";
 import { checkAll, checkCard } from "../lib/check.mjs";
 import { bytes, commit, gitIn, putCard, tempRepo } from "./helpers.mjs";
@@ -361,4 +361,14 @@ test("check says a paused card cannot move, and a decision can replace the line 
   const last = decisionsOf(readCard(repo, "a")).at(-1).id;
   note(repo, { id: "a", text: "Two, in blue", decision: true, source: last, replaces: last });
   assert.deepEqual(decisionsOf(readCard(repo, "a")).map((d) => d.text), ["One.", "Two, in blue."]);
+});
+
+test("a new text of the Design is pointed out only when no decision explains it", (t) => {
+  const repo = tempRepo(t);
+  const put = (seq) => putCard(repo, "a", { status: "building", fields: { design_ok: "1:0000", seq }, body: `## Decisions\n${Array.from({ length: seq }, (_, i) => `- 2026-01-02: [decision] Choice ${i}. (user, chat "yes") ^aaa${i + 1} #s${i + 1}`).join("\n")}\n`, design: "It does this (^aaa1, ^aaa2).\n" });
+  const codes = () => notices(load(repo, readCard(repo, "a"))).map((n) => n.code);
+  put(1);
+  assert.ok(codes().includes("design_edited"));
+  put(2);
+  assert.ok(!codes().includes("design_edited"));
 });

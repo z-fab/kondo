@@ -49,7 +49,7 @@ A card is for what needs a choice of the user, changes what people see in the pr
 
 **The answer of the user.** Show the delivery, its number and what has no proof.
 - Approved: `move <id> done --delivery <number> --user-said "..."`, with one `--accept "<text of the item>"` for each item without proof that they accepted by name.
-- Changes: `move <id> building --adjust "..." --adjust "..." --user-said "..."`. Each one becomes a task, and the proofs have to be made again.
+- Changes: `move <id> building --adjust "..." --adjust "..." --user-said "..."`. Each one becomes a task, and the proofs have to be made again. If it changes something decided, also record the decision (`note --decision --replaces ^id`) and update the Design.
 
 **Stopped cards.** After 14 days without change in shaping or ready, ask: resume, pause or archive? A pause needs a date or a condition: `set <id> --pause "why" --until <2027-03-01|"condition"> --user-said "..."`.
 
@@ -77,7 +77,7 @@ plan_seq: 4
 1. A step for the user
 ```
 
-`plan_seq` is the number of the last decision the Plan takes into account (`brief` shows it). `Screens` is needed when the Design has a prototype. For work without code, `## How to check` replaces Tests, with a line saying why there is no automated test. More in `references/format.md`.
+`plan_seq` is the number of the last decision the Plan takes into account (`brief` shows it). `Screens` is needed when the Design has a prototype. For work without code, `## How to check` replaces Tests, with a line saying why there is no automated test. More in `../../references/format.md`, from the folder of this file.
 
 ## The Project
 
@@ -99,4 +99,4 @@ What holds for every card is in `.kondo/project/`. `brief` brings the goal and t
 
 ## Ending a session
 
-Tasks are marked, `next` is true, what was finished is in review, and `kondo check` has no error. Tell the user what waits for them.
+Tasks are marked, `next` is true, what was finished is in review, and `kondo check` has no error. `.kondo/` goes in the commits of the project. Tell the user what waits for them.

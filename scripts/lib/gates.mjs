@@ -68,6 +68,7 @@ function approval({ repo, card, plan, input, files }) {
   const out = [];
   // An unread Plan has no pending item, and that is not the same as nothing pending.
   if (astray(card.files.plan)) out.push(need("plan_outside", "the Plan is a link to a file outside .kondo/ and cannot be read"));
+  else if (!plan.exists) out.push(need("no_plan", "there is no Plan (plan.md), so nobody can say what has no proof: write it and deliver again"));
   if (!card.delivery) out.push(need("no_delivery", "the card has no delivery to approve: return it to building and deliver it"));
   if (now.changed) out.push(need("delivery_changed", `${now.changed} after the delivery ${now.id}: deliver it again (kondo move ${card.id} review --ref ...) and ask the user for a new approval`));
   const failed = now.pending.filter((p) => p.state === "failed");
@@ -154,8 +155,9 @@ export function notices({ card, design, plan }) {
   if (["shaping", "ready", "building", "review"].includes(card.stage) && design.exists) {
     const absent = [["overview", "an overview"], ["how", "how it works"], ["out", "what is out of scope"]].filter(([key]) => !design.sections.some((s) => s.key === key));
     if (absent.length && !design.seq) out.push(need("design_sections", `the Design has no section for ${absent.map((a) => a[1]).join(", ")}`));
-    const [, hash] = String(card.doc.data.design_ok || "").split(":");
-    if (hash && hash !== design.hash && !design.uncovered.length) out.push(need("design_edited", "the Design text changed after the user approved it, with no new decision"));
+    const [seen, hash] = String(card.doc.data.design_ok || "").split(":");
+    // With a newer decision the text had to change, and the words of the user are in that decision.
+    if (hash && hash !== design.hash && Number(seen) === lastDecision(card)) out.push(need("design_edited", "the Design text changed after the user approved it, with no new decision"));
   }
   if (card.stage === "review" && design.uncovered.length) out.push(need("after_delivery", `${design.uncovered.length} decision(s) made after this delivery are not in it: ${design.uncovered.slice(0, 3).map((d) => `^${d.id}`).join(", ")}`));
   if (plan.exists && ["building", "review"].includes(card.stage)) {
