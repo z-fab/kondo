@@ -8,7 +8,7 @@ description: >
 
 The user decides in the chat and reads on the board. You keep the record, by commands and by editing two files. Speak the user's language; write cards in the language of the project (`lang` in `.kondo/config`).
 
-Run `kondo <command>`. Without that shortcut, use `node <plugin>/scripts/kondo.mjs`, where `<plugin>` is two folders above this file. Add `--repo <folder>` when outside the repository. `kondo <command> --help` shows the options. An error says what to do instead.
+Run `kondo <command>`. Without that shortcut, use `node <plugin>/scripts/kondo.mjs`, where `<plugin>` is two folders above this file. Add `--repo <folder>` when outside the repository. `kondo <command> --help` shows the options.
 
 ## The rules that matter
 
@@ -41,11 +41,11 @@ A card is for what needs a choice of the user, changes what people see in the pr
 | done | approved. It does not reopen | they approve that delivery |
 | archived | left the board | they confirm, with `--note "why"` |
 
-**Shaping.** Ask one thing at a time, with 2 to 4 answers when you can (`ask`). Record the answer (`answer`) and other choices (`note --decision`), with `--why` when they gave a reason. If the choice does not change the Design, add `--no-design-change "why"`. Then write the Design and the Plan, run `check`, and **summarize both in the chat**: what will be made, what stays out, how it will be proven. Ask for the approval. The user does not have to read the Plan.
+**Shaping.** Ask one thing at a time, with 2 to 4 answers when you can (`ask`). Record the answer (`answer`) and other choices (`note --decision`), with `--why` when they gave a reason. If the choice does not change the Design, add `--no-design-change "why"`. Then write the Design and the Plan, run `check`, and **summarize both in the chat**: what will be made, what stays out, how it will be proven. Ask for the approval.
 
 **Building.** Mark tasks in the Plan as you go (`[/]` doing, `[x]` done). Keep `set <id> --next "..."` true, and `--blocked "..."` when stuck. If the Design does not work in practice, stop, `move <id> shaping --note "why"`, and explain. A decision that changes the Design of a ready card sends it back to shaping by itself.
 
-**Delivering.** Run the tests, write each proof in the Plan, compare each screen with the prototype. Then `move <id> review --ref commit:<sha> --note "what was delivered"`. Use `--ref checkout` for uncommitted work in the user's checkout, and `set <id> --commit <sha>` after the commit. What you could not prove stays unchecked, and you say so: the user accepts it or not. A failed check cannot be delivered. If the code or the Plan changes after the delivery, deliver again.
+**Delivering.** Finished the last task? Deliver in the same turn, without asking. Waiting for the user (to try it, allow the push, merge, release or install) is what review is for: never a task of the Plan, nor a reason to stay in building. Run the tests, write each proof in the Plan, compare each screen with the prototype. Then `move <id> review --ref commit:<sha> --note "what was delivered"`. Use `--ref checkout` for uncommitted work in the user's checkout, and `set <id> --commit <sha>` after the commit. What you could not prove stays unchecked, and you say so. A failed check cannot be delivered. If the code or the Plan changes after the delivery, deliver again.
 
 **The answer of the user.** Show the delivery, its number and what has no proof.
 - Approved: `move <id> done --delivery <number> --user-said "..."`, with one `--accept "<text of the item>"` for each item without proof that they accepted by name.
@@ -95,8 +95,8 @@ What holds for every card is in `.kondo/project/`. `brief` brings the goal and t
 | Caring for a card | `new` `set` `ask` `answer` `note` `move` |
 | Checking and seeing | `check` `board` |
 
-`kondo board --open` opens the board for the user. It stays running, so start it in the background. The user can answer, approve, ask for changes and note ideas there. `board --out <file.html>` writes a copy for reading.
+`kondo board --open` opens the board for the user. Start it in the background. The user can answer, approve, ask for changes and note ideas there. `board --out <file.html>` writes a copy for reading.
 
 ## Ending a session
 
-Tasks are marked, `next` is true, what was finished is in review, and `kondo check` has no error. `.kondo/` goes in the commits of the project. Tell the user what waits for them.
+Tasks are marked, `next` is true, nothing finished is left in building, and `kondo check` has no error. `.kondo/` goes in the commits of the project. Tell the user what waits for them.

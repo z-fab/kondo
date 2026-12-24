@@ -88,9 +88,12 @@ export function overview(repo, { files = true, now = new Date(), cards = readCar
     const open = planOpen(plan);
     return line(c, { next: c.next, blocked: c.blocked, paused: c.hold, tasks: { done: plan.tasks.length - open.length, total: plan.tasks.length }, doing: plan.tasks.filter((t) => t.state === "doing").map((t) => t.text), since: stageSince(c) });
   });
+  // Finished work left in building: the user does not know that it waits for them.
+  const finished = stages.building.filter(going).filter((c) => !c.blocked && !missing(views.get(c.id)).missing.length);
   const board = unread(repo);
   const alerts = [
     ...review.filter((r) => r.changed).map((r) => ({ id: r.id, kind: "changed", text: `${r.changed} after the delivery: it has to be delivered again before you approve it` })),
+    ...finished.map((c) => ({ id: c.id, kind: "finished", text: "every task is finished and the card is still in building: write the proofs and deliver it now (kondo move " + c.id + " review)" })),
     ...(board.length ? [{ id: "", kind: "board", text: `${board.length} change(s) made on the board and not read by the agent yet`, items: board.slice(-10).map((e) => ({ id: e.item, action: e.action, text: e.summary })) }] : []),
     ...active.filter((c) => tempo.get(c.id).state === "back").map((c) => ({ id: c.id, kind: "back", text: `the pause ended on ${c.resumeWhen}: resume, pause again or archive?` })),
     ...active.filter((c) => tempo.get(c.id).state === "stale").sort((a, b) => tempo.get(b.id).days - tempo.get(a.id).days)

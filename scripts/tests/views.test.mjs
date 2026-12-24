@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { brief, briefText, overview, statusText } from "../lib/views.mjs";
 import { changeProject, init, readProject, readSection } from "../lib/project.mjs";
-import { note, setCard } from "../lib/actions.mjs";
+import { moveCard, note, setCard } from "../lib/actions.mjs";
 import { checkCard } from "../lib/check.mjs";
 import { bytes, putCard, tempRepo } from "./helpers.mjs";
 
@@ -50,6 +50,22 @@ test("a card is stopped after 14 days, never while paused, and comes back when t
   put(repo, "config", "stale.days: 3\n");
   putCard(repo, "b", { status: "ready" });
   assert.deepEqual(kinds("2026-01-05"), ["stale"]);
+});
+
+test("finished work left in building is a notice in status and at the start of a session, until it is delivered", (t) => {
+  const repo = tempRepo(t);
+  const plan = (state) => `## Goal\nGo\n## Tasks\n- [x] one\n- [${state}] two\n## Tests\n- [x] a check — evidence: npm test → ok\n## Try it\n1. open it\n`;
+  const kinds = () => overview(repo, { files: false }).alerts.map((a) => a.kind);
+  putCard(repo, "a", { status: "building", design: "## Overview\nx\n## Out of scope\n- y\n", plan: plan("/") });
+  assert.deepEqual(kinds(), []);
+  put(repo, "cards/a/plan.md", plan("x"));
+  assert.deepEqual(kinds(), ["finished"]);
+  assert.match(statusText(overview(repo)), /Notices\n  a: every task is finished .*kondo move a review/);
+  setCard(repo, { id: "a", blocked: "the test server is down" });
+  assert.deepEqual(kinds(), []);
+  setCard(repo, { id: "a", blocked: "" });
+  moveCard(repo, { id: "a", to: "review", ref: "PR#1", note: "done" });
+  assert.deepEqual(kinds(), []);
 });
 
 test("a project without index.md is read from its files, with nothing written", (t) => {

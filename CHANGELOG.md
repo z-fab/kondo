@@ -16,6 +16,7 @@ A smaller kondo: 13 commands instead of 38, instructions under 8 KB instead of 4
 - **Limits of work in progress only warn.** A card without change for 14 days in Shaping or Ready asks for a choice: resume, pause (with a date or a condition) or archive.
 - **The board** has one layout for every stage, with "Your turn" above the tabs, a side panel "Where we are", search, tables, images and flowcharts, in English or Portuguese. Its address changes at each start.
 - **Hooks:** the start of a session no longer calls Git and always says something; the Stop hook is gone.
+- **Finished work does not stay in building.** The skill says to deliver in the same turn, and `status` and the start of a session warn about a card with every task finished that was not delivered.
 - **Grays of the board** lean to a cold blue, away from red, so a screen with a warm cast does not show them as pink.
 
 **Removed**
