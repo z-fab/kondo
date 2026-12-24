@@ -168,11 +168,14 @@ const json = (data) => JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (c) =>
 // The scripts are modules for the tests and one plain script for the page.
 const plain = (name) => fs.readFileSync(path.join(UI, name), "utf8").replace(/^import .*$/gm, "").replace(/^export (?=const|function|let)/gm, "").replace(/<\/(script)/gi, "<\\/$1");
 
+// The logo of the README, in the color of the theme.
+const logo = () => fs.readFileSync(path.join(UI, "../../assets/mark-light.svg"), "utf8").trim().replace(/#[0-9A-F]{6}/g, "currentColor");
+
 export function page(data, { token = "" } = {}) {
   const parts = {
     LANG: data.lang === "pt" ? "pt-BR" : "en", CSP: policy(data.live), TITLE: data.name.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`),
     STYLE: fs.readFileSync(path.join(UI, "board.css"), "utf8").replace(/<\/(style)/gi, "<\\/$1"),
-    SCRIPT: `"use strict";\nconst DATA = ${json(data)};\nconst TOKEN = ${json(token)};\n${["markdown.mjs", "words.mjs", "screens.mjs", "board.js"].map(plain).join("\n")}`,
+    SCRIPT: `"use strict";\nconst DATA = ${json(data)};\nconst TOKEN = ${json(token)};\nconst LOGO = ${json(logo())};\n${["markdown.mjs", "words.mjs", "screens.mjs", "board.js"].map(plain).join("\n")}`,
   };
   return fs.readFileSync(path.join(UI, "template.html"), "utf8").replace(/\{\{([A-Z]+)\}\}/g, (all, key) => parts[key] ?? all);
 }

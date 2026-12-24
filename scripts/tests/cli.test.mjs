@@ -202,17 +202,24 @@ test("the skill fits in 8 KB, lists every command and names only options that ex
   const table = skill.slice(skill.indexOf("## Commands"), skill.indexOf("## Ending"));
   assert.deepEqual([...table.matchAll(/`([a-z]+)`/g)].map((m) => m[1]).sort(), Object.keys(COMMANDS).sort());
   const known = new Set(["repo", "json", "help", ...Object.values(COMMANDS).flatMap((c) => Object.keys(c.options))]);
-  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "README.md"]) for (const m of doc(name).replace(/^(claude|codex|agent|agy|git|node) .*$/gm, "").matchAll(/(?<![\w-])--([a-z][a-z-]+)/g)) if (!["scope", "test"].includes(m[1])) assert.ok(known.has(m[1]), `${name}: --${m[1]}`);
+  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "references/first-card.md", "README.md"]) for (const m of doc(name).replace(/^(claude|codex|agent|agy|git|node) .*$/gm, "").matchAll(/(?<![\w-])--([a-z][a-z-]+)/g)) if (!["scope", "test"].includes(m[1])) assert.ok(known.has(m[1]), `${name}: --${m[1]}`);
 });
 
-test("the first card of the README runs from the start to Done", (t) => {
+test("the first card, by hand, runs from the start to Done", (t) => {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "kondo-readme-")));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  const script = doc("README.md").match(/## Your first card[\s\S]*?```bash\n([\s\S]*?)```/)[1].replace(/^alias .*$/m, `kondo() { "${process.execPath}" "${KONDO}" "$@"; }`);
+  const script = doc("references/first-card.md").match(/```bash\n([\s\S]*?)```/)[1].replace(/^alias .*$/m, `kondo() { "${process.execPath}" "${KONDO}" "$@"; }`);
   const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@example.invalid" };
   const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], { cwd: repo, encoding: "utf8", env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readCard(repo, "open-reading").stage, "done");
+});
+
+test("the README and the manifests point to files that exist", () => {
+  const files = [...doc("README.md").matchAll(/(?:src|srcset)="([^"]+)"|\]\((?!https?:|#)([^)#]+)/g)].map((m) => m[1] || m[2]);
+  for (const f of [".codex-plugin/plugin.json", ".cursor-plugin/plugin.json"]) files.push(JSON.parse(doc(f)).logo || JSON.parse(doc(f)).interface.logo);
+  assert.ok(files.length > 10);
+  for (const f of files) assert.ok(doc(f).length, f);
 });
 
 test("every manifest has the same version, and the changelog starts with it", () => {
