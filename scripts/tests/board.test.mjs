@@ -445,3 +445,24 @@ test("a delivery whose Plan is gone cannot be approved", (t_) => {
     assert.throws(() => moveCard(repo, { id: "given", to: "done", delivery: delivery.id, userSaid: "ok" }), /there is no Plan/);
   }
 });
+
+test("every gray leans away from red, so a warm screen does not turn it pink, and text on it stays readable", () => {
+  const css = fs.readFileSync(path.join(UI, "board.css"), "utf8");
+  const dark = css.indexOf(":root[data-theme=dark]");
+  const themes = { light: css.slice(0, dark), dark: css.slice(dark, css.indexOf("/* Base */")) };
+  const linear = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const light = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const cube = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  // The a* axis of CIE Lab: above zero is red, below zero is green.
+  const red = (hex) => { const c = linear(hex); return 500 * (cube((0.4124 * c[0] + 0.3576 * c[1] + 0.1805 * c[2]) / 0.95047) - cube(light(c))); };
+  const contrast = (one, two) => { const [a, b] = [one, two].map((hex) => light(linear(hex)) + 0.05).sort((x, y) => y - x); return a / b; };
+  for (const [theme, text] of Object.entries(themes)) {
+    const color = (name) => text.match(new RegExp(`--${name}:(#[0-9A-F]{6})`))[1];
+    for (const name of ["canvas", ...(theme === "dark" ? ["card"] : []), "inset", "line", "line2", "ink", "ink2", "ink3", "st-archived", "arx"]) {
+      assert.ok(red(color(name)) < -0.8, `${theme} --${name} ${color(name)} is too close to red`);
+    }
+    for (const ink of ["ink", "ink2"]) for (const under of ["canvas", "card", "inset"]) {
+      assert.ok(contrast(color(ink), color(under)) >= 4.5, `${theme} --${ink} on --${under}`);
+    }
+  }
+});
