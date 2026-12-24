@@ -17,6 +17,7 @@ A smaller kondo: 13 commands instead of 38, instructions under 8 KB instead of 4
 - **The board** has one layout for every stage, with "Your turn" above the tabs, a side panel "Where we are", search, tables, images and flowcharts, in English or Portuguese. Its address changes at each start.
 - **Hooks:** the start of a session no longer calls Git and always says something; the Stop hook is gone.
 - **Finished work does not stay in building.** The skill says to deliver in the same turn, and `status` and the start of a session warn about a card with every task finished that was not delivered.
+- **A logo:** a sundial, in the README, in the header of the board and in the plugin lists of Codex and Cursor.
 - **Grays of the board** lean to a cold blue, away from red, so a screen with a warm cast does not show them as pink.
 
 **Removed**

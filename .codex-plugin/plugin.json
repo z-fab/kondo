@@ -10,6 +10,9 @@
     "displayName": "kondo",
     "shortDescription": "Keeps the state of a product inside its Git repository: ideas, decisions in the user's own words, a Design and a Plan for each card, what waits for approval, and a local board.",
     "developerName": "Fabricio Zillig",
-    "category": "Productivity"
+    "category": "Productivity",
+    "brandColor": "#B83A7D",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
   }
 }
