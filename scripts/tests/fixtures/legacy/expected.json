@@ -1,0 +1,215 @@
+{
+ "destino": {
+  "status": "idea",
+  "title": "Temas",
+  "summary": "Todos os temas",
+  "hold": "",
+  "delivery": "",
+  "mergedInto": "",
+  "since": "2026-12-23",
+  "decisions": [],
+  "notes": [
+   {
+    "id": "ft6n",
+    "date": "2026-12-23",
+    "text": "merged from origem: Versão clara.",
+    "by": "user",
+    "quote": "junta os dois",
+    "seq": 1
+   },
+   {
+    "id": "mvek",
+    "date": "2026-12-23",
+    "text": "merged from origem (decisions there: ^llge).",
+    "by": "user",
+    "quote": "junta os dois",
+    "seq": 0
+   }
+  ],
+  "questions": [],
+  "log": 2,
+  "tasks": [],
+  "tests": [],
+  "design": false,
+  "designBehind": false
+ },
+ "origem": {
+  "status": "archived",
+  "title": "Tema claro",
+  "summary": "Versão clara",
+  "hold": "",
+  "delivery": "",
+  "mergedInto": "destino",
+  "since": "2026-12-23",
+  "decisions": [
+   {
+    "id": "llge",
+    "date": "2026-12-23",
+    "text": "Fundo branco.",
+    "by": "user",
+    "quote": "branco",
+    "seq": 1
+   }
+  ],
+  "notes": [],
+  "questions": [],
+  "log": 2,
+  "tasks": [],
+  "tests": [],
+  "design": false,
+  "designBehind": false
+ },
+ "em-pausa": {
+  "status": "shaping",
+  "title": "Exportar em PDF",
+  "summary": "Levar a leitura para fora",
+  "hold": "Espera a nova capa",
+  "delivery": "",
+  "mergedInto": "",
+  "since": "2026-12-23",
+  "decisions": [
+   {
+    "id": "3x8g",
+    "date": "2026-12-23",
+    "text": "Exportar só o capítulo aberto.",
+    "by": "user",
+    "quote": "só o capítulo",
+    "seq": 1
+   }
+  ],
+  "notes": [
+   {
+    "id": "qoqo",
+    "date": "2026-12-23",
+    "text": "Conferir fontes embutidas.",
+    "by": "agent",
+    "quote": "",
+    "seq": 0
+   }
+  ],
+  "questions": [],
+  "log": 4,
+  "tasks": [],
+  "tests": [],
+  "design": false,
+  "designBehind": false
+ },
+ "entregue": {
+  "status": "done",
+  "title": "Modo escuro",
+  "summary": "Ler à noite",
+  "hold": "",
+  "delivery": "commit:220e4a6",
+  "mergedInto": "",
+  "since": "2026-12-23",
+  "decisions": [
+   {
+    "id": "uwn9",
+    "date": "2026-12-23",
+    "text": "Seguir o sistema.",
+    "by": "user",
+    "quote": "segue o sistema",
+    "seq": 1
+   }
+  ],
+  "notes": [],
+  "questions": [],
+  "log": 8,
+  "tasks": [
+   [
+    "Subir contraste",
+    true
+   ]
+  ],
+  "tests": [
+   "Tema muda"
+  ],
+  "design": true,
+  "designBehind": false
+ },
+ "pronto": {
+  "status": "ready",
+  "title": "Busca no texto",
+  "summary": "Achar um trecho",
+  "hold": "",
+  "delivery": "",
+  "mergedInto": "",
+  "since": "2026-12-23",
+  "decisions": [
+   {
+    "id": "y4jr",
+    "date": "2026-12-23",
+    "text": "Ignorar acentos.",
+    "by": "user",
+    "quote": "ignora acento",
+    "seq": 1
+   },
+   {
+    "id": "s0sg",
+    "date": "2026-12-23",
+    "text": "Mudar só o rótulo do botão.",
+    "by": "user",
+    "quote": "troca o rótulo",
+    "seq": 3
+   },
+   {
+    "id": "qaqu",
+    "date": "2026-12-23",
+    "text": "Busca ignora acentos e caixa.",
+    "by": "user",
+    "quote": "e maiúscula também",
+    "seq": 4
+   }
+  ],
+  "notes": [
+   {
+    "id": "1wlo",
+    "date": "2026-12-23",
+    "text": "Avaliar destaque do termo.",
+    "by": "agent",
+    "quote": "",
+    "seq": 0
+   }
+  ],
+  "questions": [],
+  "log": 6,
+  "tasks": [
+   [
+    "Criar o índice",
+    false
+   ],
+   [
+    "Ligar o campo",
+    false
+   ],
+   [
+    "Trocar fonte",
+    true
+   ]
+  ],
+  "tests": [
+   "Busca sem acento acha"
+  ],
+  "design": true,
+  "designBehind": true
+ },
+ "sem-plano": {
+  "status": "idea",
+  "title": "Leitura aberta",
+  "summary": "Ler sem criar conta",
+  "hold": "",
+  "delivery": "",
+  "mergedInto": "",
+  "since": "2026-12-23",
+  "decisions": [],
+  "notes": [],
+  "questions": [
+   "Guardar o progresso?"
+  ],
+  "log": 1,
+  "tasks": [],
+  "tests": [],
+  "design": false,
+  "designBehind": false
+ }
+}

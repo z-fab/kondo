@@ -1,5 +1,5 @@
 {
   "name": "kondo",
-  "version": "2.4.5",
-  "description": "Registro leve e git-native do estado do produto: ideias, definição, fila pronta, o que está em implementação e em que pé, o que espera o seu ok, decisões e specs, com um quadro kanban local."
+  "version": "3.0.0",
+  "description": "Keeps the state of a product inside its Git repository: ideas, decisions in the user's own words, a Design and a Plan for each card, what waits for approval, and a local board."
 }

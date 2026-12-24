@@ -22,17 +22,6 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/kondo-hook.mjs\" stop",
-            "timeout": 5
-          }
-        ]
-      }
     ]
   }
 }

@@ -1,0 +1,128 @@
+{
+  "checks": [
+    {
+      "round": 1,
+      "n": 1,
+      "at": "2026-12-23T19:14:38.561Z",
+      "failed": false
+    },
+    {
+      "round": 2,
+      "n": 1,
+      "at": "2026-12-23T19:14:54.456Z",
+      "failed": false
+    }
+  ],
+  "rows": {
+    "rules": {
+      "round": 2,
+      "check": 1,
+      "state": "pass",
+      "sha": "220e4a6",
+      "tree": "401d95fce3055dcb902056972f2bb1ccb69f116b68d7bcceebd08adcb0f72b3b",
+      "overlay": {
+        "head": "220e4a6c721123e1a6c3b95c914c691941d8b005",
+        "dirty": {}
+      },
+      "criteria": "d9e56d5094ba3fa7",
+      "evidence": "conferido",
+      "why": "",
+      "detail": [],
+      "at": "2026-12-23T19:14:54.727Z"
+    },
+    "library": {
+      "round": 2,
+      "check": 1,
+      "state": "waived",
+      "sha": "220e4a6",
+      "tree": "401d95fce3055dcb902056972f2bb1ccb69f116b68d7bcceebd08adcb0f72b3b",
+      "overlay": {
+        "head": "220e4a6c721123e1a6c3b95c914c691941d8b005",
+        "dirty": {}
+      },
+      "criteria": "b5e0dfe3c2b26956",
+      "evidence": "nada",
+      "why": "sem componente",
+      "detail": [],
+      "at": "2026-12-23T19:14:55.129Z"
+    }
+  },
+  "tests": {
+    "Tema muda": {
+      "tree": "401d95fce3055dcb902056972f2bb1ccb69f116b68d7bcceebd08adcb0f72b3b",
+      "sha": "220e4a6",
+      "overlay": {
+        "head": "220e4a6c721123e1a6c3b95c914c691941d8b005",
+        "dirty": {}
+      },
+      "at": "2026-12-23T19:14:52.355Z"
+    }
+  },
+  "tryIt": [],
+  "incomplete": null,
+  "journeys": [],
+  "nextFinding": 1,
+  "delivered": {
+    "round": 2,
+    "tree": "401d95fce3055dcb902056972f2bb1ccb69f116b68d7bcceebd08adcb0f72b3b",
+    "sha": "220e4a6",
+    "ref": "commit:220e4a6",
+    "commit": "220e4a6c721123e1a6c3b95c914c691941d8b005",
+    "checks": 1,
+    "noProject": false,
+    "rows": [
+      {
+        "row": "tasks",
+        "state": "pass",
+        "sha": "220e4a6",
+        "evidence": "1 of 1 closed",
+        "why": "",
+        "detail": []
+      },
+      {
+        "row": "tests",
+        "state": "pass",
+        "sha": "220e4a6",
+        "evidence": "1 of 1 with evidence",
+        "why": "",
+        "detail": []
+      },
+      {
+        "row": "docs",
+        "state": "pass",
+        "sha": "220e4a6",
+        "evidence": "Design and Plan up to date",
+        "why": "",
+        "detail": []
+      },
+      {
+        "row": "rules",
+        "state": "pass",
+        "sha": "220e4a6",
+        "evidence": "conferido",
+        "why": "",
+        "detail": []
+      },
+      {
+        "row": "library",
+        "state": "waived",
+        "sha": "220e4a6",
+        "evidence": "nada",
+        "why": "sem componente",
+        "detail": []
+      },
+      {
+        "row": "persona",
+        "state": "waived",
+        "sha": "220e4a6",
+        "evidence": "",
+        "why": "sem tela",
+        "detail": [
+          "Plan: Personas: none"
+        ]
+      }
+    ],
+    "at": "2026-12-23"
+  },
+  "lintBase": "220e4a6c721123e1a6c3b95c914c691941d8b005"
+}
