@@ -109,7 +109,7 @@ export function boardData(repo, { now = new Date(), live: isLive = false } = {})
     const active = !card.mergedInto && !["done", "archived"].includes(card.stage);
     const next = active ? missing(view) : { to: "", by: "", missing: [] };
     return {
-      id: card.id, title: card.title, summary: card.summary, stage: card.mergedInto ? "archived" : card.stage, area: card.area, milestone: card.milestone,
+      id: card.id, title: card.title, summary: card.summary, stage: card.mergedInto ? "archived" : card.stage, area: card.area, areas: card.areas, milestone: card.milestone,
       next: card.next, blocked: card.blocked, hold: card.hold, until: card.resumeWhen, mergedInto: card.mergedInto, follows: card.follows, related: card.related,
       created: card.created, changed: lastChange(card), since: card.mergedInto ? "" : stageSince(card), pace: active ? pace(card, { staleDays: config.staleDays, day }) : { state: "" },
       questions: openQuestions(card).map((q) => ({ id: q.id, text: q.text, options: q.options })),
@@ -124,11 +124,19 @@ export function boardData(repo, { now = new Date(), live: isLive = false } = {})
       working: card.stage === "building" && now - at < WORKING && !(Math.abs((last.get(card.id) || 0) - at) < 3000) ? new Date(at).toISOString() : "",
     };
   });
+  const sections = project.sections.map((s) => {
+    const text = s.exists ? readSection(repo, s.slug, "", { full: true }).text : "";
+    return { slug: s.slug, title: s.title, when: s.when, file: s.file, exists: s.exists, area: s.area, text, links: linksOf(repo, paths(repo).project, text, known) };
+  });
+  const areas = readAreas(repo).map((a) => {
+    const section = sections.find((s) => s.area && s.slug === a.slug);
+    return { ...a, ...project.areas.find((item) => item.slug === a.slug), links: section?.links || {} };
+  });
   return {
     version: JSON.parse(readText(path.join(UI, "../../.claude-plugin/plugin.json"))).version,
     name: path.basename(path.resolve(repo)), lang: config.lang === "pt" ? "pt" : "en", day, live: isLive, stamp: stampOf(repo),
     limits: { building: config.building, review: config.review, stale: config.staleDays },
-    areas: readAreas(repo),
+    areas,
     order: {
       review: sum.review.map((c) => c.id), designs: sum.designs.map((c) => c.id), questions: sum.questions.map((q) => ({ id: q.id, question: q.questionId || q.question })),
       building: sum.building.map((c) => c.id), queue: sum.queue.map((c) => c.id), paused: sum.paused.map((c) => c.id), stopped: sum.alerts.filter((a) => a.kind === "stale" || a.kind === "back").map((a) => a.id),
@@ -137,10 +145,7 @@ export function boardData(repo, { now = new Date(), live: isLive = false } = {})
     project: {
       exists: project.exists, goal: project.goal, audience: project.audience, links: linksOf(repo, paths(repo).project, `${project.goal}\n\n${project.audience}`, known),
       guidelines: project.guidelines.map((g) => ({ id: g.id, text: g.text, quote: g.quote, date: g.date || "", section: g.section, scope: g.scope, strength: g.strength })),
-      sections: project.sections.map((s) => {
-        const text = s.exists ? readSection(repo, s.slug, "", { full: true }).text : "";
-        return { slug: s.slug, title: s.title, when: s.when, file: s.file, exists: s.exists, text, links: linksOf(repo, paths(repo).project, text, known) };
-      }),
+      sections,
     },
   };
 }

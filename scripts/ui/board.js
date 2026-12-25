@@ -1,5 +1,5 @@
 // The page of the board: puts the screens in place, handles clicks and keys, and talks to the server.
-import { S, ICON, acceptedOf, boardHtml, canApprove, daysIn, decisionOf, documentHtml, filterHtml, keyOf, linksOf, memoryHits, memoryHtml, projectHtml, say, search, sheetHtml, stepsOf, summaryHtml, tabsOf, use, whereCounts, whereHtml } from "./screens.mjs";
+import { S, ICON, acceptedOf, boardHtml, canApprove, checkArea, daysIn, decisionOf, documentHtml, filterHtml, keyOf, linksOf, memoryHits, memoryHtml, projectHtml, say, search, sheetHtml, stepsOf, summaryHtml, tabsOf, use, whereCounts, whereHtml } from "./screens.mjs";
 import { esc } from "./markdown.mjs";
 import { date, language, plural, reason, t } from "./words.mjs";
 
@@ -42,6 +42,7 @@ function draw(where = "all") {
   const mark = focus && focus !== document.body ? { id: focus.id, name: focus.name, act: focus.dataset?.act, v: focus.dataset?.v, card: focus.dataset?.id, from: focus.selectionStart, to: focus.selectionEnd, root: focus.closest("#dialog, #sheet, #where, #bar, #main")?.id } : null;
   const scroll = { x: $("cols")?.scrollLeft || 0, body: $("body")?.scrollTop || 0, where: $("where").scrollTop, menu: $("sheet").querySelector(".menu")?.open, details: [...document.querySelectorAll("details[open]")].map((d) => d.closest("li")?.id).filter(Boolean) };
   if (where === "all") {
+    if (S.page === "board") checkArea();
     $("bar").innerHTML = header();
     $("main").innerHTML = pages[S.page]();
   }
@@ -260,7 +261,7 @@ const DO = {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     keep.set("theme", dark ? "dark" : "light");
   },
-  area: ({ v }) => ((S.area = v), draw()),
+  area: ({ v }) => ((S.area = v), (S.memory.card = ""), draw()),
   stage: ({ v }) => ((S.stage = S.stage === v ? "" : v), v === "idea" && S.stage && (S.ideas = true), v === "archived" && S.stage && (S.archived = true), draw()),
   group: () => ((S.grouped = !S.grouped), keep.set("group", S.grouped ? "1" : ""), draw()),
   lane: ({ v }) => ((S.closed[`a-${v}`] = !S.closed[`a-${v}`]), draw()),
@@ -268,7 +269,10 @@ const DO = {
   archived: () => ((S.archived = !S.archived), draw(), S.archived && ($("cols").scrollLeft = 1e5), document.querySelector("[data-act=archived]")?.focus({ preventScroll: true })),
   clear: () => ((S.q = ""), draw(), $("q").focus()),
   slide: ({ v }) => $("cols").scrollBy({ left: Number(v) * $("cols").clientWidth * 0.8, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }),
-  inmemory: () => ((S.page = "memory"), go(), draw(), scrollTo(0, 0)),
+  inmemory: ({ v }) => {
+    if (v) Object.assign(S, { area: v, q: "", memory: { kind: "decision", card: "", old: false, more: 60 } });
+    DO.page({ v: "memory" });
+  },
   allquestions: () => ((S.allQuestions = !S.allQuestions), draw("card")),
   kind: ({ v }) => ((S.memory.kind = v), draw()),
   morememory: () => ((S.memory.more += 60), draw()),
@@ -278,7 +282,7 @@ const DO = {
     Object.assign(S, { page: "project", section: slug });
     go();
     draw();
-    const at = head && [...document.querySelectorAll("#main .md h2, #main .md h3, #main .md h4")].find((h) => h.id === `s-${head}` || h.textContent.trim().toLowerCase() === head.trim().toLowerCase());
+    const at = head && [...document.querySelectorAll("#main .md h2, #main .md h3, #main .md h4, #main .k>h3[id]")].find((h) => h.id === `s-${head}` || h.textContent.trim().toLowerCase() === head.trim().toLowerCase());
     if (at) at.scrollIntoView();
     else scrollTo(0, 0);
   },

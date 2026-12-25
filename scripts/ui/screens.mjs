@@ -1,6 +1,6 @@
 // What the board shows, as HTML text. No access to the page here: board.js puts these on the screen and
 // handles the clicks, and the tests read them as they are.
-import { esc, inline, markdown } from "./markdown.mjs";
+import { esc, inline, markdown, slug } from "./markdown.mjs";
 import { date, plural, t } from "./words.mjs";
 
 export const STAGES = ["idea", "shaping", "ready", "building", "review", "done", "archived"];
@@ -9,13 +9,18 @@ export const NAME = { idea: "Idea", shaping: "Shaping", ready: "Ready", building
 
 // The model and what is open on the screen.
 export const S = {
-  model: null, by: new Map(), page: "board", q: "", area: "*", stage: "", grouped: false, ideas: false, archived: false, closed: {}, where: false, allQuestions: false,
+  model: null, by: new Map(), byArea: new Map(), page: "board", q: "", area: "*", stage: "", grouped: false, ideas: false, archived: false, closed: {}, where: false, allQuestions: false,
   card: "", tab: "overview", all: {}, accepted: {}, done: new Map(), drafts: new Map(), section: "", heading: "", memory: { kind: "", card: "", old: false, more: 60 },
 };
 export function use(model) {
   S.model = model;
   S.by = new Map(model.cards.map((c) => [c.id, c]));
-  if (S.area !== "*" && S.area && !model.areas.some((a) => a.slug === S.area)) S.area = "*";
+  S.byArea = new Map(model.areas.map((a) => [a.slug, a]));
+  checkArea();
+}
+
+export function checkArea() {
+  if (S.area !== "*" && !filterAreas().some((a) => a.slug === S.area)) S.area = "*";
 }
 
 // --- Small parts ---------------------------------------------------------------------------------
@@ -28,7 +33,7 @@ export const ICON = {
 const attrs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => ` ${k}="${v === true ? "" : esc(v)}"`).join("");
 // Every click has data-act; data-v and data-id say on what. Together they also find the button again after a redraw.
 const button = (label, act, { v, id, cls = "btn", ...more } = {}) => `<button type="button" class="${cls}"${attrs({ "data-act": act, "data-v": v, "data-id": id, ...more })}>${label}</button>`;
-const section = (title, count, body, note = "") => `<section class="k"><h3>${esc(title)}${count !== "" && count !== undefined ? `<span>${esc(count)}</span>` : ""}</h3>${note ? `<p class="kn">${esc(note)}</p>` : ""}${body}</section>`;
+const section = (title, count, body, note = "", id) => `<section class="k"><h3${attrs({ id })}>${esc(title)}${count !== "" && count !== undefined ? `<span>${esc(count)}</span>` : ""}</h3>${note ? `<p class="kn">${esc(note)}</p>` : ""}${body}</section>`;
 const MARK = { done: "Done step", doing: "In progress", todo: "To do", skip: "Skipped", failed: "Failed" };
 const mark = (state) => `<i class="mk ${state}" role="img" aria-label="${esc(t(MARK[state]))}"></i>`;
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -42,7 +47,7 @@ const PATHS = {
   star: ["M16 1.5 20 11.5 30.7 12.2 22.5 19.1 25.1 29.5 16 23.8 6.9 29.5 9.5 19.1 1.3 12.2 12 11.5Z", [14.5, 16, 17.5], [16, 17.5, 19]],
 };
 const COLORS = ["amber", "teal", "sky", "violet", "orange", "slate", "lime", "rose"];
-export const areaOf = (slug) => S.model.areas.find((a) => a.slug === slug) || { slug: "", name: t("No area"), color: "", shape: "" };
+export const areaOf = (slug) => S.byArea.get(slug) || { slug: "", name: t("No area"), color: "", shape: "" };
 const colorOf = (a) => (a.slug ? `var(--ar${Math.max(0, COLORS.indexOf(a.color))})` : "var(--arx)");
 function hash(s) {
   let h = 2166136261;
@@ -60,7 +65,15 @@ export function icon(slug, id = "", size = 20) {
     ? `<path d="${d}" fill="currentColor"/><rect x="${x - 3.2}" y="${y - 3.2}" width="6.4" height="6.4" rx="1" style="fill:var(--card)"/>`
     : `<circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-dasharray="4.6 3.25"/><rect x="${x - 3}" y="${y - 3}" width="6" height="6" rx="1" fill="currentColor"/>`}</svg>`;
 }
-const iconOf = (c, size) => icon(areaOf(c.area).slug, c.id, size);
+const mainArea = (c) => areaOf(c.areas.find((slug) => S.byArea.has(slug)));
+const iconOf = (c, size) => icon(mainArea(c).slug, c.id, size);
+const areaNames = (c) => c.areas.filter((slug) => S.byArea.has(slug)).map((slug) => areaOf(slug).name);
+function areaLabel(c, compact = false) {
+  const names = areaNames(c);
+  if (names.length < 2) return compact ? "" : `<span class="an">${esc(mainArea(c).name)}</span>`;
+  const all = names.join(", ");
+  return `<span class="an"${attrs({ title: all, role: "img", "aria-label": all })}><span>${esc(names[0])}</span> +${names.length - 1}</span>`;
+}
 
 // --- Facts about a card --------------------------------------------------------------------------
 
@@ -174,7 +187,7 @@ function todoOf(c) {
 export function cardHtml(c, hit) {
   const found = hit?.place ? `<span class="why"><b>${esc(t(hit.place))}</b>${hit.excerpt}</span>` : "";
   const links = linksOf(c);
-  if (closed(c)) return `<button type="button" class="kcard mini" data-act="open" data-id="${esc(c.id)}">${iconOf(c, 16)}<span class="kt">${esc(c.title)}</span>${c.mergedInto && S.by.has(c.mergedInto) ? `<span class="kto">${esc(t("Merged into {title}", { title: cut(S.by.get(c.mergedInto).title, 40) }))}</span>` : ""}${found}</button>`;
+  if (closed(c)) return `<button type="button" class="kcard mini" data-act="open" data-id="${esc(c.id)}">${iconOf(c, 16)}<span class="kt">${esc(c.title)}</span>${areaLabel(c, true)}${c.mergedInto && S.by.has(c.mergedInto) ? `<span class="kto">${esc(t("Merged into {title}", { title: cut(S.by.get(c.mergedInto).title, 40) }))}</span>` : ""}${found}</button>`;
   const [strong, tone, rest] = lead(c);
   const facts = [];
   if (c.pace.state === "stale") facts.push(`<i class="stop">${esc(plural(c.pace.days, "Stopped for {n} day", "Stopped for {n} days"))}</i>`);
@@ -187,11 +200,17 @@ export function cardHtml(c, hit) {
     if (tests.length) facts.push(`<i>${bar(passed(tests), tests.length, "ts")}${esc(t("{n}/{m} tests", { n: passed(tests), m: tests.length }))}</i>`);
   }
   if (links.length) facts.push(`<i>${esc(plural(links.length, "{n} linked card", "{n} linked cards"))}</i>`);
-  return `<button type="button" class="kcard ${c.working ? "live" : c.stage === "review" ? "hot" : ""}" data-act="open" data-id="${esc(c.id)}"><span class="kmeta">${iconOf(c, 20)}<span class="an">${esc(areaOf(c.area).name)}</span>${ring(c)}</span><span class="kt">${esc(c.title)}</span>${strong || rest ? `<span class="kd ${tone}">${strong ? `<b>${esc(strong)}</b>` : ""}${rest ? ` ${esc(cut(rest, 90))}` : ""}</span>` : ""}${facts.length ? `<span class="ks">${facts.join("")}</span>` : ""}${c.working ? `<span class="kwho"><i class="dot live"></i>${esc(t("The agent is working on it"))}</span>` : ""}${found}</button>`;
+  return `<button type="button" class="kcard ${c.working ? "live" : c.stage === "review" ? "hot" : ""}" data-act="open" data-id="${esc(c.id)}"><span class="kmeta">${iconOf(c, 20)}${areaLabel(c)}${ring(c)}</span><span class="kt">${esc(c.title)}</span>${strong || rest ? `<span class="kd ${tone}">${strong ? `<b>${esc(strong)}</b>` : ""}${rest ? ` ${esc(cut(rest, 90))}` : ""}</span>` : ""}${facts.length ? `<span class="ks">${facts.join("")}</span>` : ""}${c.working ? `<span class="kwho"><i class="dot live"></i>${esc(t("The agent is working on it"))}</span>` : ""}${found}</button>`;
 }
 
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const inArea = (c) => S.area === "*" || areaOf(c.area).slug === S.area;
+const belongs = (c, slug) => slug === "*" || (slug ? c.areas.includes(slug) : !mainArea(c).slug);
+const inArea = (c) => belongs(c, S.area);
+function filterAreas() {
+  const areas = S.model.areas.filter((a) => !a.retired || S.model.cards.some((c) => !closed(c) && belongs(c, a.slug)));
+  if (areas.length && S.model.cards.some((c) => belongs(c, ""))) areas.push(areaOf(""));
+  return areas;
+}
 const byStage = {
   ready: (a, b) => (position(a) || 1e6) - (position(b) || 1e6), done: (a, b) => b.changed.localeCompare(a.changed), archived: (a, b) => b.changed.localeCompare(a.changed),
 };
@@ -203,6 +222,7 @@ export function search(q) {
   if (!words.length) return null;
   const hits = new Map();
   for (const c of S.model.cards) {
+    if (!inArea(c)) continue;
     const places = [["", c.title], ["Found in the id", c.id], ["Found in the summary", c.summary], ["Found in the next step", c.next], ["Found in the block", c.blocked], ...c.questions.map((x) => ["Found in a question", x.text]),
       ...decisions(c).map((x) => ["Found in a decision", `${x.question ? `${x.question} ` : ""}${x.text}`]), ...notes(c).map((x) => ["Found in a note", x.text]), ["Found in the Design", c.design.text], ["Found in the Plan", `${c.plan.goal} ${c.plan.tasks.map((x) => x.text).join(" ")} ${c.plan.checks.map((x) => x.text).join(" ")}`]].map(([place, text]) => [place, String(text || ""), fold(text)]);
     if (!words.every((w) => places.some((p) => p[2].includes(w)))) continue;
@@ -241,10 +261,10 @@ export function summaryHtml() {
 }
 export function filterHtml() {
   const chip = (slug, label, n, pic = "") => button(`${pic}${esc(label)} <b>${n}</b>`, "area", { v: slug, cls: `chip ${S.area === slug ? "on" : ""}`, "aria-pressed": String(S.area === slug) });
-  const count = (slug) => S.model.cards.filter((c) => areaOf(c.area).slug === slug).length;
-  const areas = S.model.areas.filter((a) => !a.retired || count(a.slug));
+  const count = (slug) => S.model.cards.filter((c) => belongs(c, slug)).length;
+  const areas = filterAreas();
   const find = S.page === "memory" ? t("Search the memory") : t("Search cards");
-  return `<div class="chips" role="group" aria-label="${esc(t("Filter by area"))}">${chip("*", t("All"), S.model.cards.length)}${areas.length ? areas.map((a) => chip(a.slug, a.name, count(a.slug), icon(a.slug, "", 16))).join("") + (count("") ? chip("", t("No area"), count(""), icon("", "", 16)) : "") : ""}</div><span class="sp"></span><label class="search">${ICON.search}<input type="search" id="q" name="q" value="${esc(S.q)}" placeholder="${esc(find)}" aria-label="${esc(find)}" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>${areas.length && S.page === "board" ? button(`<i aria-hidden="true"></i>${esc(t("Group by area"))}`, "group", { cls: "btn sw", role: "switch", "aria-checked": String(S.grouped) }) : ""}${button(esc(t("Note an idea")), "idea", { cls: "btn primary" })}`;
+  return `<div class="chips" role="group" aria-label="${esc(t("Filter by area"))}">${chip("*", t("All"), S.model.cards.length)}${areas.map((a) => chip(a.slug, a.name, count(a.slug), icon(a.slug, "", 16))).join("")}</div><span class="sp"></span><label class="search">${ICON.search}<input type="search" id="q" name="q" value="${esc(S.q)}" placeholder="${esc(find)}" aria-label="${esc(find)}" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>${areas.length && S.page === "board" ? button(`<i aria-hidden="true"></i>${esc(t("Group by area"))}`, "group", { cls: "btn sw", role: "switch", "aria-checked": String(S.grouped) }) : ""}${button(esc(t("Note an idea")), "idea", { cls: "btn primary" })}`;
 }
 
 function heading(stage, shown, total, hits) {
@@ -258,7 +278,32 @@ function columnHtml(stage, cards, hits, lane) {
   return `<div class="col" role="list" aria-labelledby="h-${stage}">${cards.map((c) => `<div role="listitem">${cardHtml(c, hits?.get(c.id))}</div>`).join("") || (lane ? "" : `<p class="emptyl">${esc(hits ? t("No match") : t("No cards"))}</p>`)}</div>`;
 }
 
+// An ordinary section owns its address, even when an undefined area shares its slug.
+const areaRoute = (a) => S.model.project.sections.some((s) => !s.area && s.slug === a.slug) ? `area:${a.slug}` : a.slug;
+const noGoal = () => t("This area has no goal and no rules yet.");
+const defineArea = () => t("Ask the agent to define the area with you, or say that it only groups cards.");
+function areaStrip() {
+  const a = S.byArea.get(S.area);
+  if (!a || (a.grouping && !a.defined)) return "";
+  if (!a.defined) return `<div class="area-strip"><div><p class="area-goal">${esc(noGoal())}</p><p class="area-sub">${esc(defineArea())}</p></div></div>`;
+  const on = handlers(a.links);
+  const link = (name, html) => name.startsWith("#") ? button(html, "section", { v: areaRoute(a) + name, cls: "lk" }) : on.link(name, html);
+  let sub = esc(t("Permanent"));
+  if (a.epic) {
+    const cards = S.model.cards.filter((c) => inArea(c) && !c.mergedInto && c.stage !== "archived");
+    const done = cards.filter((c) => c.stage === "done").length;
+    const progress = plural(cards.length, "Epic, {done} of {n} card done.", "Epic, {done} of {n} cards done.", { done });
+    const end = a.ends ? `${esc(t("Ends when:"))} ${inline(a.ends, { link })}` : esc(t("Ends when all its cards are done"));
+    sub = `${esc(progress)} ${end}`;
+  }
+  return `<div class="area-strip"><div><p class="area-goal">${inline(a.goal, { link })}</p><p class="area-sub">${sub}</p></div>${button(esc(t("See the area")), "section", { v: areaRoute(a), cls: "btn sml" })}</div>`;
+}
+
 export function boardHtml() {
+  return areaStrip() + columnsHtml();
+}
+
+function columnsHtml() {
   const { model } = S;
   if (!model.cards.length) return `<div class="none"><h2>${esc(t("No cards yet"))}</h2><p>${esc(t("Tell the agent what you want to make, or note an idea here. It becomes the first card."))}</p>${button(esc(t("Note an idea")), "idea", { cls: "btn primary" })}</div>`;
   const hits = search(S.q);
@@ -272,7 +317,7 @@ export function boardHtml() {
     if (!n) return `${top}<div class="none"><h2>${esc(t("Nothing here with these words"))}</h2><p>${esc(S.area !== "*" ? t("The search looks only at the area you chose. Try all areas, or fewer words.") : t("The search looks at titles, summaries, questions, decisions, notes, Designs and Plans. Try fewer words."))}</p>${S.area !== "*" ? button(esc(t("Search all areas")), "area", { v: "*" }) : ""}</div>`;
   }
   const ideas = column("idea", hits);
-  const drawer = S.ideas ? `<aside class="ideas" aria-label="${esc(t("Ideas"))}"><div class="ih"><h2>${esc(t("Ideas"))}</h2><span class="num">${ideas.length}</span>${button(ICON.close, "ideas", { cls: "iconbtn", "aria-label": t("Hide the ideas"), "aria-expanded": "true" })}</div><p>${esc(t("Noted, and nobody is defining them. To start one, tell the agent."))}</p><div class="ilist">${ideas.map((c) => `<button type="button" class="irow" data-act="open" data-id="${esc(c.id)}">${iconOf(c, 18)}<span><b>${esc(c.title)}</b><small>${esc([areaOf(c.area).name, ago(c.changed), c.questions.length ? plural(c.questions.length, "{n} open question", "{n} open questions") : ""].filter(Boolean).join(", "))}</small>${hits?.get(c.id)?.place ? `<span class="why"><b>${esc(t(hits.get(c.id).place))}</b>${hits.get(c.id).excerpt}</span>` : ""}</span></button>`).join("") || dim(t("No ideas"))}</div></aside>`
+  const drawer = S.ideas ? `<aside class="ideas" aria-label="${esc(t("Ideas"))}"><div class="ih"><h2>${esc(t("Ideas"))}</h2><span class="num">${ideas.length}</span>${button(ICON.close, "ideas", { cls: "iconbtn", "aria-label": t("Hide the ideas"), "aria-expanded": "true" })}</div><p>${esc(t("Noted, and nobody is defining them. To start one, tell the agent."))}</p><div class="ilist">${ideas.map((c) => `<button type="button" class="irow" data-act="open" data-id="${esc(c.id)}">${iconOf(c, 18)}<span><b>${esc(c.title)}</b><small>${areaLabel(c, true) || esc(mainArea(c).name)}, ${esc([ago(c.changed), c.questions.length ? plural(c.questions.length, "{n} open question", "{n} open questions") : ""].filter(Boolean).join(", "))}</small>${hits?.get(c.id)?.place ? `<span class="why"><b>${esc(t(hits.get(c.id).place))}</b>${hits.get(c.id).excerpt}</span>` : ""}</span></button>`).join("") || dim(t("No ideas"))}</div></aside>`
     : button(esc(`${t("Ideas")} ${ideas.length}`), "ideas", { cls: "sidebtn dash", "aria-expanded": "false" });
   const old = S.archived ? "" : button(esc(`${t("Archived")} ${count("archived")}`), "archived", { cls: "sidebtn", "aria-expanded": "false" });
   const head = (s) => heading(s, count(s), column(s).length, hits);
@@ -281,7 +326,7 @@ export function boardHtml() {
   let body;
   if (!S.grouped) body = `<div class="board" ${grid}>${cols.map((s) => `<div class="colwrap ${dimmed(s)}" data-col="${NAME[s]}">${head(s)}${columnHtml(s, column(s, hits), hits)}</div>`).join("")}</div>`;
   else {
-    const lanes = [...model.areas.map((a) => a.slug), ""].map((slug) => [slug, cols.map((s) => column(s, hits).filter((c) => areaOf(c.area).slug === slug))]).filter(([, by]) => by.some((x) => x.length));
+    const lanes = [...model.areas.map((a) => a.slug), ""].map((slug) => [slug, cols.map((s) => column(s, hits).filter((c) => mainArea(c).slug === slug))]).filter(([, by]) => by.some((x) => x.length));
     body = `<div class="board" ${grid}>${cols.map((s) => `<div class="colwrap ${dimmed(s)}" data-col="${NAME[s]}">${head(s)}</div>`).join("")}</div>${lanes.map(([slug, by]) => {
       const open = !S.closed[`a-${slug || "-"}`];
       return `<section class="lane"><h3>${button(`${open ? ICON.down : ICON.right}${icon(slug, "", 18)}${esc(areaOf(slug).name)}<span class="num">${by.flat().length}</span>`, "lane", { v: slug || "-", cls: "lanehd", "aria-expanded": String(open) })}</h3>${open ? `<div class="board" ${grid}>${by.map((list, i) => `<div class="colwrap ${dimmed(cols[i])}">${columnHtml(cols[i], list, hits, true)}</div>`).join("")}</div>` : ""}</section>`;
@@ -574,11 +619,12 @@ function rail(c) {
 
 export const tabsOf = (c) => [["overview", t("Overview")], ["design", "Design"], ...(c.stage === "idea" && !c.plan.exists ? [] : [["plan", "Plan"]]), ["memory", t("Decisions and notes"), c.memory.length], ["history", t("History")]];
 export function sheetHtml(c) {
-  const a = areaOf(c.area);
+  const a = mainArea(c);
+  const names = areaNames(c);
   const tabs = tabsOf(c);
   if (!tabs.some(([k]) => k === S.tab)) S.tab = "overview";
   const menu = [!closed(c) && !c.hold && ["pause", t("Pause…")], c.hold && !c.mergedInto && !closed(c) && ["resume", t("Resume")], c.stage !== "archived" && ["archive", t("Archive…")], c.stage === "archived" && !c.mergedInto && !entered(c, "done") && ["back", t("Bring it back to Shaping")], ["copyid", t("Copy the id")]].filter(Boolean);
-  return `<header class="top"><span class="crumb">${iconOf(c, 24)}<b style="color:${colorOf(a)}">${esc(a.name)}</b><code>${esc(c.id)}</code></span><span class="tools"><span class="pin off" id="pin">${decideButtons(c, "btn")}</span><details class="menu"><summary class="btn" id="menu">${esc(t("Actions"))}${ICON.down}</summary><div>${menu.map(([act, label]) => button(esc(label), act, { v: c.id, cls: "" })).join("")}</div></details>${button(ICON.close, "close", { cls: "iconbtn", "aria-label": t("Close the card") })}</span></header>
+  return `<header class="top"><span class="crumb">${iconOf(c, 24)}<b${attrs({ class: names.length > 1 ? "multiple" : undefined })} style="color:${colorOf(a)}">${esc(names.join(", ") || a.name)}</b><code>${esc(c.id)}</code></span><span class="tools"><span class="pin off" id="pin">${decideButtons(c, "btn")}</span><details class="menu"><summary class="btn" id="menu">${esc(t("Actions"))}${ICON.down}</summary><div>${menu.map(([act, label]) => button(esc(label), act, { v: c.id, cls: "" })).join("")}</div></details>${button(ICON.close, "close", { cls: "iconbtn", "aria-label": t("Close the card") })}</span></header>
   <div class="body" id="body"><div class="intro"><h2 id="dtitle" tabindex="-1">${esc(c.title)}</h2>${c.summary ? `<p class="sum">${esc(c.summary)}</p>` : ""}${rail(c)}${turnHtml(c)}</div>
   <div class="tabs" role="tablist" aria-label="${esc(t("Parts of the card"))}">${tabs.map(([k, label, n]) => button(`${esc(label)}${n ? `<small>${n}</small>` : ""}`, "tab", { v: k, cls: "", role: "tab", name: `t-${k}`, "aria-selected": String(S.tab === k), "aria-controls": "panel", tabindex: S.tab === k ? "0" : "-1" }).replace(` name="t-${k}"`, ` id="t-${k}"`)).join("")}</div>
   <div class="split"><div class="main" role="tabpanel" id="panel" aria-labelledby="t-${S.tab}">${tabHtml(c)}</div><aside aria-label="${esc(t("About the card"))}">${sideHtml(c)}</aside></div></div>`;
@@ -586,9 +632,9 @@ export function sheetHtml(c) {
 
 // --- Memory and Project --------------------------------------------------------------------------
 
-export function memoryHits(q, { kind = "", card = "", old = false } = {}) {
+export function memoryHits(q, { kind = "", card = "", old = false, area = S.area } = {}) {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  return S.model.cards.filter((c) => inArea(c) && (!card || c.id === card)).flatMap((c) => [...c.memory, ...(old ? c.replaced : [])].map((m) => ({ m, c })))
+  return S.model.cards.filter((c) => belongs(c, area) && (!card || c.id === card)).flatMap((c) => [...c.memory, ...(old ? c.replaced : [])].map((m) => ({ m, c })))
     .filter(({ m }) => (!kind || (kind === "decision") === (m.kind === "decision")) && words.every((w) => fold(`${m.text} ${m.question} ${m.why} ${m.quote} ${m.id}`).includes(w)))
     .sort((a, b) => b.m.date.localeCompare(a.m.date));
 }
@@ -602,17 +648,48 @@ export function memoryHtml() {
   <p class="kn" role="status">${esc(plural(hits.length, "{n} entry", "{n} entries"))}${S.q ? ` ${esc(t("with “{q}”", { q: S.q }))}` : ""}</p>${hits.length ? `<ul class="mlist wide">${hits.slice(0, f.more).map(({ m, c }) => memoryRow(m, c, true)).join("")}</ul>${hits.length > f.more ? button(esc(t("Show more")), "morememory", { cls: "btn" }) : ""}` : dim(t("Nothing here with these words."))}`;
 }
 
+const rules = (list) => `<ul class="mlist">${list.map((g) => `<li><p class="mx">${inline(g.text)}</p>${g.quote && fold(g.quote) !== fold(g.text) ? `<details><summary>${esc(t("Your words"))}</summary><q>${esc(g.quote)}</q></details>` : ""}<p class="mm">${[g.strength === "should" ? esc(t("A preference")) : "", g.scope.includes("all") ? "" : esc(t("Only for: {areas}", { areas: g.scope.map((s) => areaOf(s).name || s).join(", ") })), esc(date(g.date)), g.id ? `<code>^${esc(g.id)}</code>` : ""].filter(Boolean).join(", ")}</p></li>`).join("")}</ul>`;
+
+function areaPage(a) {
+  const heading = `<h2 class="area-title">${icon(a.slug, "", 22)}${esc(a.name)}</h2>`;
+  const kind = a.retired ? t("Closed") : !a.defined ? (a.grouping ? t("Only groups cards") : "") : a.epic ? t("Epic") : t("Permanent");
+  const intro = !a.defined && !a.grouping ? `${noGoal()} ${defineArea()}` : "";
+  let body = heading + `<p class="area-sub area-kind">${esc([kind, intro].filter(Boolean).join(" "))}</p>`;
+  if (a.defined) {
+    const part = (title, text) => text ? section(title, "", documentHtml(text, a.links, null, 4), "", `s-${slug(title)}`) : "";
+    body += part(t("Goal"), a.goal) + part(t("Scope"), a.scope) + part(t("Out of scope"), a.out);
+    if (a.epic) body += part(t("Ends when"), a.ends);
+    const list = S.model.project.guidelines.filter((g) => g.section === a.slug);
+    body += section(t("Guidelines of the area"), list.length, list.length ? rules(list) : dim(t("None yet.")), "", `s-${slug(t("Guidelines"))}`);
+  }
+  const rank = (c) => c.stage === "archived" ? 2 : closed(c) ? 1 : 0;
+  const cards = S.model.cards.filter((c) => belongs(c, a.slug)).sort((x, y) => rank(x) - rank(y));
+  body += section(t("Cards"), cards.length, cards.length ? `<div class="srows">${cards.map((c) => sideRow(iconOf(c, 20), c.title, NAME[c.stage], "open", { id: c.id })).join("")}</div>` : dim(t("No cards")));
+  const entries = memoryHits("", { area: a.slug, kind: "decision" });
+  if (entries.length) {
+    const more = entries.length > 8 ? button(esc(t("Show all {n}", { n: entries.length })), "inmemory", { v: a.slug, cls: "more" }) : "";
+    body += section(t("Decisions in the cards"), entries.length, `<ul class="mlist">${entries.slice(0, 8).map(({ m, c }) => `<li><p class="mx">${inline(m.text)}</p><p class="mm">${esc(c.title)}</p></li>`).join("")}</ul>${more}`);
+  }
+  return body;
+}
+
 export function projectHtml() {
   const p = S.model.project;
-  const now = p.sections.find((s) => s.slug === S.section);
-  const nav = [["", t("Overview")], ...p.sections.map((s) => [s.slug, s.title])].map(([slug, title]) => button(esc(title), "section", { v: slug, cls: "", "aria-current": (now?.slug || "") === slug ? "page" : undefined })).join("");
-  const rules = (list) => `<ul class="mlist">${list.map((g) => `<li><p class="mx">${inline(g.text)}</p>${g.quote && fold(g.quote) !== fold(g.text) ? `<details><summary>${esc(t("Your words"))}</summary><q>${esc(g.quote)}</q></details>` : ""}<p class="mm">${[g.strength === "should" ? esc(t("A preference")) : "", g.scope.includes("all") ? "" : esc(t("Only for: {areas}", { areas: g.scope.map((s) => areaOf(s).name || s).join(", ") })), esc(date(g.date)), g.id ? `<code>^${esc(g.id)}</code>` : ""].filter(Boolean).join(", ")}</p></li>`).join("")}</ul>`;
+  const sections = p.sections.filter((s) => !s.area);
+  const areas = S.model.areas.slice().sort((a, b) => Number(a.retired) - Number(b.retired));
+  const now = sections.find((s) => s.slug === S.section);
+  const area = areas.find((a) => areaRoute(a) === S.section);
+  const current = now || area ? S.section : "";
+  const item = (slug, title) => button(esc(title), "section", { v: slug, cls: "", "aria-current": current === slug ? "page" : undefined });
+  let nav = item("", t("Overview")) + sections.map((s) => item(s.slug, s.title)).join("");
+  if (areas.length) nav += `<p class="area-nav">${esc(t("Areas"))}</p>` + areas.map((a) => item(areaRoute(a), a.name)).join("");
   let body;
-  if (now) {
+  if (area) body = areaPage(area);
+  else if (now) {
     body = `<h2>${esc(now.title)}</h2>${now.when ? `<p class="when"><b>${esc(t("Read when"))}</b> ${esc(now.when)}</p>` : ""}${now.exists ? documentHtml(now.text.replace(/^#\s+.*\n?/, ""), now.links) : `<p class="gone">${esc(t("This file does not exist: {path}", { path: now.file }))}</p>`}`;
   } else {
     const general = p.guidelines.filter((g) => !g.section);
-    body = `${section(t("Goal"), "", p.goal ? documentHtml(p.goal, p.links) : dim(t("Not written yet. Tell the agent what the project is for.")))}${section(t("Audience"), "", p.audience ? documentHtml(p.audience, p.links) : dim(t("Not written yet.")))}${section(t("Guidelines"), general.length || "", general.length ? rules(general) : dim(t("None yet. A choice that holds for every card becomes a guideline.")))}${p.sections.length ? section(t("Sections"), p.sections.length, `<div class="srows">${p.sections.map((s) => sideRow(ICON.section, s.title, s.when ? t("Read when: {when}", { when: s.when }) : "", "section", { v: s.slug })).join("")}</div>`) : ""}`;
+    body = `${section(t("Goal"), "", p.goal ? documentHtml(p.goal, p.links) : dim(t("Not written yet. Tell the agent what the project is for.")))}${section(t("Audience"), "", p.audience ? documentHtml(p.audience, p.links) : dim(t("Not written yet.")))}${section(t("Guidelines"), general.length || "", general.length ? rules(general) : dim(t("None yet. A choice that holds for every card becomes a guideline.")))}${sections.length ? section(t("Sections"), sections.length, `<div class="srows">${sections.map((s) => sideRow(ICON.section, s.title, s.when ? t("Read when: {when}", { when: s.when }) : "", "section", { v: s.slug })).join("")}</div>`) : ""}`;
   }
   return `<div class="phead"><h1>${esc(t("Project"))}</h1><p>${esc(t("What holds for every card. The agent reads the overview always, and a section when a card needs it."))}</p></div><div class="proj2"><nav aria-label="${esc(t("Sections"))}">${nav}</nav><article>${body}</article></div>`;
 }

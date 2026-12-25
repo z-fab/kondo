@@ -74,6 +74,13 @@ const PT = {
   "The card is in another stage now. Look at it again and decide.": "O cartão está em outra etapa agora. Olhe de novo e decida.", "The Plan is a link to a file outside .kondo/ and cannot be read.": "O Plan é um link para um arquivo fora de .kondo/ e não pode ser lido.", "Prototype": "Protótipo", "Open the prototype": "Abrir o protótipo", "See it in the Design": "Ver no Design", "From the Project": "Do Projeto", "Whole section": "Seção inteira", "Linked cards": "Cartões ligados", "Details": "Detalhes", "Delivery": "Entrega", "Milestone": "Marco", "Created": "Criado", "Last change": "Última mudança",
   "Merged into": "Juntado em", "Merged into this": "Juntado a este", "Continues": "Continua", "Continued by": "Continuado por", "Related": "Relacionado", "since {date}": "desde {date}",
   "Actions": "Ações", "Close the card": "Fechar o cartão", "Parts of the card": "Partes do cartão", "About the card": "Sobre o cartão", "Bring it back to Shaping": "Trazer de volta para Shaping", "Copy the id": "Copiar o id",
+  // Areas
+  "Areas": "Áreas", "Epic": "Épico", "Permanent": "Permanente", "Only groups cards": "Só agrupa cartões", "Closed": "Encerrada", "See the area": "Ver a área",
+  "Epic, {done} of {n} card done.": "Épico, {done} de {n} cartão concluído.", "Epic, {done} of {n} cards done.": "Épico, {done} de {n} cartões concluídos.",
+  "Ends when:": "Termina quando:", "Ends when all its cards are done": "Termina quando todos os seus cartões estiverem concluídos",
+  "This area has no goal and no rules yet.": "Esta área ainda não tem objetivo nem regras.",
+  "Ask the agent to define the area with you, or say that it only groups cards.": "Peça ao agente para definir a área com você, ou diga que ela é só um agrupador.",
+  "Scope": "Escopo", "Out of scope": "Fora do escopo", "Ends when": "Termina quando", "Guidelines of the area": "Diretrizes da área", "Cards": "Cartões", "Decisions in the cards": "Decisões nos cartões",
   // Memory and Project
   "Decisions are yours; notes are the agent's. Every card is here, the archived ones too.": "As decisões são suas; as notas são do agente. Todos os cartões estão aqui, os arquivados também.", "Card": "Cartão", "All cards": "Todos os cartões", "Show the replaced ones": "Mostrar as substituídas",
   "{n} entry": "{n} entrada", "{n} entries": "{n} entradas", "with “{q}”": "com “{q}”", "Nothing here with these words.": "Nada aqui com essas palavras.", "A preference": "Uma preferência", "Only for: {areas}": "Só para: {areas}", "Read when": "Ler quando", "Read when: {when}": "Ler quando: {when}",

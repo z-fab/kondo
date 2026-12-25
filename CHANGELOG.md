@@ -1,5 +1,24 @@
 # kondo plugin changelog
 
+## 3.1.0
+
+Areas say what they are for, and the cards know it.
+
+**Added**
+
+- **An area has a goal, a scope and its own guidelines**, in `.kondo/project/<slug>.md`. `brief` brings them to every card of the area, with no need to cite them in the Design. A rule of the Project wins over one of an area, unless the user made an exception.
+- **Epics:** an area with "Ends when" ends. `status` says when it can be closed; closing takes the user's ok.
+- **Four questions to define an area**, with suggested answers, in `references/areas.md`. An area with no goal is a warning in `check` and a notice in `brief`; `| grouping` in `areas.md` marks one that is only a name and a color.
+- **A card may be in more than one area:** repeat `--area`, or write `area: [site, app]`. The first gives the color and the icon.
+- **On the board:** the goal and the progress of the area when you filter by it, and a page for each area in Project.
+
+**Changed**
+
+- `--area` in `set` replaces the whole list.
+- A closed area leaves the filter when it has no open card.
+
+Nothing has to be converted. An older kondo shows a card with two areas as being in an unknown area; it loses nothing.
+
 ## 3.0.0
 
 A smaller kondo: 13 commands instead of 38, instructions under 8 KB instead of 45 KB, and a board made for reading, answering and approving. It reads the records of 1.x and 2.x as they are; a card is written in the new form only when something changes in it, and only in the lines that change.

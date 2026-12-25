@@ -50,7 +50,7 @@ Ask again only what is still open. Then show the whole text and the first cards 
 3. `kondo project --guideline "..." --section <slug> --user-said "..."` for each rule, with the user's words.
 4. `kondo new <id> ... --area <slug>` for each card they accepted.
 
-If they do not want to define it, add `| grouping` to its line. It stays as a name and a color, and you do not ask again.
+If they do not want to define it, add `| grouping` to its line. It stays as a name and a color, and you do not ask again. A Goal written later defines it, with or without the mark.
 
 ## Decisions
 
