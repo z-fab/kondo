@@ -240,3 +240,11 @@ test("an epic needs done cards and no open card in any position, ignoring archiv
   putCard(repo, "open", { status: "shaping", fields: { area: "app" } });
   assert.deepEqual(alerts(), []);
 });
+
+test("the notice of an epic is one short line, whatever its text has", (t) => {
+  const repo = setup(t, { site: `## Goal\nInform.\n## Ends when\nFirst line.\n\nSecond line ${"long ".repeat(100)}\n` });
+  putCard(repo, "one", { status: "done", fields: { area: "site" } });
+  const [notice] = overview(repo).alerts.filter((a) => a.kind === "epic");
+  assert.match(notice.text, /First line\. Second line/);
+  assert.ok(!notice.text.includes("\n") && notice.text.length < 400);
+});

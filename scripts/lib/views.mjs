@@ -94,8 +94,8 @@ export function overview(repo, { files = true, now = new Date(), cards = readCar
   const epics = project.areas.filter((a) => a.defined && a.epic && !a.retired).flatMap((a) => {
     const own = cards.filter((c) => !c.mergedInto && c.stage !== "archived" && c.areas.includes(a.slug));
     if (!own.length || !own.every((c) => c.stage === "done")) return [];
-    const next = a.ends ? `Check whether the end condition was reached: "${a.ends}"` : "It can be closed with the user's OK.";
-    return [{ id: "", kind: "epic", area: a.slug, text: `All cards in the epic ${a.name} (${a.slug}) are done. ${next}` }];
+    const next = a.ends ? `Check whether the end condition was reached: "${clip(a.ends, 200)}"` : "It can be closed with the user's OK.";
+    return [{ id: "", kind: "epic", area: a.slug, text: `All cards in the epic ${clip(a.name, 60)} (${a.slug}) are done. ${next}` }];
   });
   const alerts = [
     ...review.filter((r) => r.changed).map((r) => ({ id: r.id, kind: "changed", text: `${r.changed} after the delivery: it has to be delivered again before you approve it` })),
