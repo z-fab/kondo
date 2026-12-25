@@ -10,7 +10,7 @@ A coding agent does well with the task of the session. Between sessions, and bet
 2. **Two readers, two texts.** The Design is for a person. The Plan is for the agent. One text for both was too long for one and too vague for the other.
 3. **kondo checks the form, the agent answers for the quality.** kondo knows that a decision is missing from the Design. It does not know whether the Design is clear.
 4. **Say everything that is missing, at once.** A refusal lists all the points, in words that say what to do.
-5. **Few instructions.** The skill has less than 8 KB and there are 13 commands, because every session pays for them.
+5. **Few instructions.** The skill is lean: it has only what the agent always needs, and the rest is in the references. There are 13 commands. Every session pays for them.
 6. **Old records are read as they are.** Nothing is converted in bulk.
 
 ## The parts

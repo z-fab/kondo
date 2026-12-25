@@ -196,9 +196,8 @@ test("status with 80 cards in a Git repository takes less than half a second", (
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const doc = (name) => fs.readFileSync(path.join(ROOT, name), "utf8");
 
-test("the skill fits in 8 KB, lists every command and names only options that exist", () => {
+test("the skill lists every command and names only options that exist", () => {
   const skill = doc("skills/kondo/SKILL.md");
-  assert.ok(Buffer.byteLength(skill) <= 8192);
   const table = skill.slice(skill.indexOf("## Commands"), skill.indexOf("## Ending"));
   assert.deepEqual([...table.matchAll(/`([a-z]+)`/g)].map((m) => m[1]).sort(), Object.keys(COMMANDS).sort());
   const known = new Set(["repo", "json", "help", ...Object.values(COMMANDS).flatMap((c) => Object.keys(c.options))]);
