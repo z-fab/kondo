@@ -6,10 +6,11 @@ Plain Markdown, versioned in Git. `kondo` writes the card files; you and the use
 .kondo/
 ├── README.md            what is here, for any agent (written by init)
 ├── config               language and limits
-├── areas.md             the areas of the product
+├── areas.md             the areas, one per line
 ├── project/
 │   ├── index.md         goal, audience, guidelines, list of sections
-│   └── <section>.md
+│   ├── <section>.md
+│   └── <area>.md        goal, scope and guidelines of an area
 ├── cards/<id>/
 │   ├── <id>.md          the card: facts, questions, decisions, notes, history
 │   ├── design.md        the Design, for the user
@@ -58,6 +59,7 @@ seq: 1
 - `(user, chat "...")` holds the literal words of the user; `(user, board)` was a click of theirs.
 - A replaced line stays, struck, and points to the new one: `- ~~2027-01-04: ... ^d5c6~~ → ^e9f0`.
 - Limits: question 300 characters, answer option 120, decision 500, note 400, reason 300.
+- `area` takes one area or a list, `area: [site, app]`. The first is the main one: it gives the color and the icon.
 - Fields kondo adds: `hold` and `resume_when` (paused), `rank` (place in the queue), `design_ok` (the Design that was approved), `delivery`, `delivery_id`, `checkout_hash` and `checkout_paths` (what was delivered), `approved`.
 
 ## The Design (`design.md`)
@@ -131,13 +133,25 @@ Curious adults, on a phone.
 - [Architecture](architecture.md) — read when: creating a module, a file or an integration
 ```
 
-Goal, audience and guidelines change with `kondo project ...` and the words of the user. A section is a file you write; it may have its own `## Guidelines`. Keep the index to one page.
+Goal, audience and guidelines change with `kondo project ...` and the words of the user. A section is a file you write; it may have its own `## Guidelines`. Sections say what is and what the rules are; progress stays in the cards. Keep the index to one page.
 
 A project of kondo 2.x has `overview.md`, `rules.md`, `practices.md`, `glossary.md`, `architecture.md` and `personas.md` instead. They are read as they are, and `index.md` is written at the first change.
 
 ## Areas and configuration
 
-`areas.md`, one per line: `- site | Site | What readers see | teal | square`. Colors: amber, teal, sky, violet, orange, slate, lime, rose. Shapes: circle, square, triangle, diamond, hexagon, star. Add `| retired` at the end to retire one.
+`areas.md`, one per line: `- site | Site | What readers see | teal | square`. Colors: amber, teal, sky, violet, orange, slate, lime, rose. Shapes: circle, square, triangle, diamond, hexagon, star. Add `| retired` at the end to close one, or `| grouping` for one that is only a name and a color.
+
+The text of an area is the section of the Project with the same name, `project/<slug>.md`. It counts when it has a Goal:
+
+| Heading | Also accepted |
+|---|---|
+| `## Goal` | Objetivo |
+| `## Scope` | Escopo |
+| `## Out of scope` | Fora do escopo |
+| `## Ends when` | Termina quando. Only in an epic; empty means "when all its cards are done" |
+| `## Guidelines` | Diretrizes |
+
+How to define, use and close an area: [areas.md](areas.md).
 
 `config`:
 

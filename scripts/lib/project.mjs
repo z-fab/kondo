@@ -4,16 +4,22 @@
 // and only written when someone changes the Project.
 import fs from "node:fs";
 import path from "node:path";
-import { SLUG, actorOf, anchor, assertReady, docText, fail, fences, needsUser, oneLine, parseDoc, paths, readConfig, readText, relative, sectionsOf, today, transaction } from "./store.mjs";
+import { SLUG, actorOf, anchor, assertReady, docText, fail, fences, needsUser, oneLine, parseDoc, paths, readAreas, readConfig, readText, relative, sectionsOf, today, transaction } from "./store.mjs";
 import { formatMemory, newId, parseMemory } from "./memory.mjs";
 
 const INDEX = {
   goal: "goal", objetivo: "goal", audience: "audience", publico: "audience", "for-whom": "audience", "para-quem": "audience",
   guidelines: "guidelines", diretrizes: "guidelines", sections: "sections", secoes: "sections",
 };
+const AREA = {
+  goal: "goal", objetivo: "goal", scope: "scope", escopo: "scope", "out-of-scope": "out", "fora-do-escopo": "out",
+  "ends-when": "ends", "termina-quando": "ends",
+};
 const TITLES = {
-  en: { goal: "Goal", audience: "Audience", guidelines: "Guidelines", sections: "Sections", when: "read when" },
-  pt: { goal: "Objetivo", audience: "Público", guidelines: "Diretrizes", sections: "Seções", when: "ler quando" },
+  en: { goal: "Goal", audience: "Audience", guidelines: "Guidelines", sections: "Sections", when: "read when",
+    scope: "Scope", out: "Out of scope", area: "working on a card of this area", end: 'Add "## Ends when" only if this area ends.' },
+  pt: { goal: "Objetivo", audience: "Público", guidelines: "Diretrizes", sections: "Seções", when: "ler quando",
+    scope: "Escopo", out: "Fora do escopo", area: "trabalhar num cartão desta área", end: 'Adicione "## Termina quando" apenas se esta área tiver fim.' },
 };
 // The files of an older kondo that still hold something to read, and when to read each.
 const OLD = {
@@ -28,7 +34,8 @@ const OLD = {
 const langOf = (repo) => (readConfig(repo).lang === "pt" ? "pt" : "en");
 const indexFile = (repo) => path.join(paths(repo).project, "index.md");
 const body = (doc, s) => doc.lines.slice(s.start + 1, s.end).join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
-const sectionText = (doc, aliases, key) => sectionsOf(doc, aliases).filter((s) => s.key === key).map((s) => body(doc, s)).filter(Boolean).join("\n\n");
+const textOf = (doc, parts, key) => parts.filter((s) => s.key === key).map((s) => body(doc, s)).filter(Boolean).join("\n\n");
+const sectionText = (doc, aliases, key) => textOf(doc, sectionsOf(doc, aliases), key);
 
 // "- r577 · must · active · scope: all — text", with its from/said line below.
 function oldRules(text) {
@@ -65,6 +72,28 @@ function guidelinesIn(text, section = "") {
     }).filter((g) => !g.replacedBy && !g.raw.startsWith("~~")));
 }
 
+export function emptyArea({ slug, name = "", purpose = "", grouping = false, retired = false }) {
+  return { slug, name, purpose, defined: false, grouping, retired, epic: false, goal: "", scope: "", out: "", ends: "", file: "" };
+}
+
+// A matching section stays an ordinary section until someone writes the goal.
+function projectAreas(repo, sections, docs) {
+  return readAreas(repo).map((a) => {
+    const doc = docs.get(a.slug);
+    if (!doc) return emptyArea(a);
+    const parts = sectionsOf(doc, AREA);
+    const text = (key) => textOf(doc, parts, key);
+    const goal = text("goal");
+    if (!goal) return emptyArea(a);
+    const section = sections.find((s) => s.slug === a.slug);
+    section.area = true;
+    return { ...emptyArea(a), defined: true, epic: parts.some((s) => s.key === "ends"),
+      goal, scope: text("scope"), out: text("out"), ends: text("ends"), file: section.file };
+  });
+}
+
+export const needsDefinition = (a) => !a.defined && !a.grouping && !a.retired;
+
 export function readProject(repo) {
   const p = paths(repo);
   const lang = langOf(repo);
@@ -81,13 +110,17 @@ export function readProject(repo) {
     }).map(([slug, words]) => ({ slug, title: words[lang][0], when: words[lang][1], file: relative(repo, path.join(p.project, `${slug}.md`)), exists: true }));
     return {
       lang, exists: false, goal: sectionText(overview, INDEX, "goal"), audience: sectionText(overview, INDEX, "audience"),
-      guidelines: rules, sections, unlisted: [], empty: !rules.length && !sections.length && !sectionText(overview, INDEX, "goal"),
+      guidelines: rules, sections, areas: readAreas(repo).map(emptyArea), unlisted: [], empty: !rules.length && !sections.length && !sectionText(overview, INDEX, "goal"),
     };
   }
   const doc = parseDoc(text);
+  const docs = new Map();
   const sections = sectionsOf(doc, INDEX).filter((s) => s.key === "sections").flatMap((s) => doc.lines.slice(s.start + 1, s.end)).flatMap((l) => {
     const m = l.match(/^\s*[-*]\s+\[([^\]]+)\]\(([a-z0-9][a-z0-9-]*)\.md\)\s*(?:—\s*(?:read when|ler quando)?\s*:?\s*(.*))?$/i);
-    return m ? [{ slug: m[2], title: m[1], when: (m[3] || "").trim(), file: relative(repo, path.join(p.project, `${m[2]}.md`)), exists: at(m[2]) !== null }] : [];
+    if (!m) return [];
+    const source = at(m[2]);
+    if (source !== null) docs.set(m[2], parseDoc(source));
+    return [{ slug: m[2], title: m[1], when: (m[3] || "").trim(), file: relative(repo, path.join(p.project, `${m[2]}.md`)), exists: source !== null }];
   });
   const listed = new Set(sections.map((s) => s.slug));
   let files = [];
@@ -100,15 +133,20 @@ export function readProject(repo) {
     lang, exists: true, goal: sectionText(doc, INDEX, "goal"), audience: sectionText(doc, INDEX, "audience"),
     // What the index did not take from an older kondo (a guideline of one area, a preference) still holds
     // where it was written.
-    guidelines: [...guidelinesIn(text), ...sections.flatMap((s) => guidelinesIn(at(s.slug) || "", s.slug)),
+    guidelines: [...guidelinesIn(text), ...sections.flatMap((s) => guidelinesIn(docs.get(s.slug) || "", s.slug)),
       ...["rules", "practices"].flatMap((name) => oldRules(at(name))).filter((r) => !text.includes(`^${r.id}`))],
-    sections, unlisted: files.filter((f) => f !== "index" && !listed.has(f) && !(f in OLD)), empty: false,
+    sections, areas: projectAreas(repo, sections, docs), unlisted: files.filter((f) => f !== "index" && !listed.has(f) && !(f in OLD)), empty: false,
   };
 }
 
-// The guidelines that hold for a card: the general ones and those of its area or of the sections it uses.
-export const guidelinesFor = (project, { area = "", uses = [] } = {}) => project.guidelines.filter((g) => (g.section
-  ? uses.some((u) => u.split("#")[0] === g.section) : g.scope.includes("all") || (area && g.scope.includes(area))));
+// The guidelines that hold for a card: the general ones, those of its areas and those of the sections its Design uses.
+export function guidelinesFor(project, { area = "", areas = area ? [area] : [], uses = [] } = {}) {
+  const defined = new Set((project.areas || []).filter((a) => a.defined).map((a) => a.slug));
+  return project.guidelines.filter((g) => {
+    if (!g.section) return g.scope.includes("all") || areas.some((slug) => g.scope.includes(slug));
+    return (defined.has(g.section) && areas.includes(g.section)) || uses.some((u) => u.split("#")[0] === g.section);
+  });
+}
 
 // One section, or one heading of it. Without a heading, a long section gives its list of headings.
 export function readSection(repo, slug, heading = "", { full = false } = {}) {
@@ -195,11 +233,15 @@ export function changeProject(repo, { goal, audience, guideline, section = "", r
     if (newSection !== undefined) {
       if (!SLUG.test(newSection) || newSection === "index") fail(`Invalid section name "${newSection}". Use lowercase letters, numbers and hyphens.`);
       if (project.sections.some((s) => s.slug === newSection)) fail(`There is already a section "${newSection}".`);
-      const name = oneLine(title);
-      const reading = oneLine(when);
+      const area = project.areas.find((a) => a.slug === newSection);
+      const name = oneLine(title ?? area?.name);
+      const reading = oneLine(when ?? (area && names.area));
       if (!name || !reading) fail("A new section needs --title and --when (when an agent should read it).");
       const file = path.join(paths(repo).project, `${newSection}.md`);
-      if (tx.read(file) === null) tx.write(file, `# ${name}\n`);
+      if (tx.read(file) === null) {
+        const headings = area ? ["", `## ${names.goal}`, "", `## ${names.scope}`, "", `## ${names.out}`, "", `<!-- ${names.end} -->`, "", `## ${names.guidelines}`, ""] : [];
+        tx.write(file, [`# ${name}`, ...headings].join("\n") + "\n");
+      }
       add(null, "sections", `- [${name}](${newSection}.md) — ${names.when}: ${reading}`);
       done.push(`section ${newSection}`);
     }

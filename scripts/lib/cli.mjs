@@ -18,15 +18,15 @@ export const COMMANDS = {
   brief: { usage: "<id>", about: "everything to know before working on a card", args: ["id"], options: {} },
   recall: { usage: '"<subject>" | ^id [--all]', about: "what was decided or noted; --all includes replaced lines", args: ["subject"], options: { all: "flag" } },
   project: {
-    usage: '[<section> ["<heading>"]] [--full] | --goal "…" | --audience "…" | --guideline "…" [--section <s>] [--replaces ^id] | --retire ^id | --new-section <s> --title "…" --when "…"',
+    usage: '[<section> ["<heading>"]] [--full] | --goal "…" | --audience "…" | --guideline "…" [--section <s>] [--replaces ^id] | --retire ^id | --new-section <s> [--title "…" --when "…"]',
     about: "what holds for the whole project; changing it takes --user-said", args: ["section?", "heading?"],
     options: { full: "flag", goal: "text", audience: "text", guideline: "text", section: "text", replaces: "text", retire: "text", "new-section": "text", title: "text", when: "text", ...said, ...write },
   },
-  new: { usage: '<id> --title "…" --summary "…" [--area <a>] [--milestone "…"] [--follows <id>] [--related <id>]', about: "a new card, in idea", args: ["id"], options: { title: "text", summary: "text", area: "text", milestone: "text", follows: "list", related: "list", ...said, ...write } },
+  new: { usage: '<id> --title "…" --summary "…" [--area <a>]… [--milestone "…"] [--follows <id>] [--related <id>]', about: "a new card, in idea", args: ["id"], options: { title: "text", summary: "text", area: "list", milestone: "text", follows: "list", related: "list", ...said, ...write } },
   set: {
-    usage: '<id> [--title|--summary|--next|--blocked|--area|--milestone "…"] [--follows|--related|--unlink <id>] [--position <n>] [--pause "why" --until <date|"condition">] [--resume] [--commit <sha>]',
+    usage: '<id> [--title|--summary|--next|--blocked|--milestone "…"] [--area <a>]… [--follows|--related|--unlink <id>] [--position <n>] [--pause "why" --until <date|"condition">] [--resume] [--commit <sha>]',
     about: "change a card; pause, resume and position take --user-said; --commit says where a checkout delivery was committed", args: ["id"],
-    options: { title: "text", summary: "text", next: "text", blocked: "text", area: "text", milestone: "text", follows: "list", related: "list", unlink: "list", position: "text", pause: "text", until: "text", resume: "flag", commit: "text", ...said, ...write },
+    options: { title: "text", summary: "text", next: "text", blocked: "text", area: "list", milestone: "text", follows: "list", related: "list", unlink: "list", position: "text", pause: "text", until: "text", resume: "flag", commit: "text", ...said, ...write },
   },
   ask: { usage: '<id> "<question>" [--option "…"]…', about: "open a question for the user", args: ["id", "question"], options: { option: "list", ...write } },
   answer: { usage: '<id> "<answer>" [--question ^id] [--why "…"] [--no-design-change "why"] --user-said "…" | --source ^id', about: "record the user's answer", args: ["id", "answer"], options: { question: "text", why: "text", "no-design-change": "text", source: "text", ...said, ...write } },
@@ -148,7 +148,8 @@ const RUN = {
     }
     const p = readProject(repo);
     return { data: p, text: [`Goal: ${p.goal || "(not written)"}`, `Audience: ${p.audience || "(not written)"}`, ...list("Guidelines", p.guidelines.map((g) => `${g.id ? `^${g.id} ` : ""}${g.text}${g.section ? ` [${g.section}]` : g.scope.includes("all") ? "" : ` [${g.scope.join(", ")}]`}`)),
-      ...list("Sections (kondo project <section>)", p.sections.map((s) => `${s.slug} — read when: ${s.when}${s.exists ? "" : " (the file does not exist)"}`)), ...list("Files not in the index", p.unlisted)].join("\n") };
+      ...list("Areas (kondo project <area>)", p.areas.filter((a) => a.defined).map((a) => `${a.slug} — ${a.name}`)),
+      ...list("Sections (kondo project <section>)", p.sections.filter((s) => !s.area).map((s) => `${s.slug} — read when: ${s.when}${s.exists ? "" : " (the file does not exist)"}`)), ...list("Files not in the index", p.unlisted)].join("\n") };
   },
   new: (repo, [id], v) => {
     const out = createCard(repo, { id, title: v.title, summary: v.summary, area: v.area, milestone: v.milestone, follows: v.follows, related: v.related, userSaid: v["user-said"], dryRun: v["dry-run"] });

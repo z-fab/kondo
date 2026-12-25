@@ -45,7 +45,7 @@ A card is for what needs a choice of the user, changes what people see in the pr
 
 **Building.** Mark tasks in the Plan as you go (`[/]` doing, `[x]` done). Keep `set <id> --next "..."` true, and `--blocked "..."` when stuck. If the Design does not work in practice, stop, `move <id> shaping --note "why"`, and explain. A decision that changes the Design of a ready card sends it back to shaping by itself.
 
-**Delivering.** Finished the last task? Deliver in the same turn, without asking. Waiting for the user (to try it, allow the push, merge, release or install) is what review is for: never a task of the Plan, nor a reason to stay in building. Run the tests, write each proof in the Plan, compare each screen with the prototype. Then `move <id> review --ref commit:<sha> --note "what was delivered"`. Use `--ref checkout` for uncommitted work in the user's checkout, and `set <id> --commit <sha>` after the commit. What you could not prove stays unchecked, and you say so. A failed check cannot be delivered. If the code or the Plan changes after the delivery, deliver again.
+**Delivering.** Finished the last task? Deliver in the same turn, without asking. Waiting for the user (to try it, allow the push, merge, release or install) is what review is for: never a task of the Plan, nor a reason to stay in building. Run the tests, write each proof in the Plan, compare each screen with the prototype. Then `move <id> review --ref commit:<sha> --note "what was delivered"`. Use `--ref checkout` for uncommitted work, and `set <id> --commit <sha>` after the commit. What you could not prove stays unchecked, and you say so. A failed check cannot be delivered. If the code or the Plan changes after the delivery, deliver again.
 
 **The answer of the user.** Show the delivery, its number and what has no proof.
 - Approved: `move <id> done --delivery <number> --user-said "..."`, with one `--accept "<text of the item>"` for each item without proof that they accepted by name.
@@ -81,10 +81,11 @@ plan_seq: 4
 
 ## The Project
 
-What holds for every card is in `.kondo/project/`. `brief` brings the goal and the guidelines of the card. Read only the sections whose "read when" matches your work: `kondo project <section> "<heading>"`. Link in the Design the sections you used.
+What holds for every card is in `.kondo/project/`. `brief` brings its goal and guidelines, and those of the areas of the card. Read only the sections whose "read when" matches your work: `kondo project <section> "<heading>"`. Link in the Design the sections you used.
 
 - The user says something holds for everything: `project --guideline "..." --user-said "..."`.
-- You see the need for a new section: propose it. If they agree, `project --new-section <slug> --title "..." --when "..." --user-said "..."`, then write the file. Sections say what is and what the rules are; progress stays in the cards.
+- You see the need for a new section: propose it. If they agree, `project --new-section <slug> --title "..." --when "..." --user-said "..."`, then write the file.
+- An area (a theme, or an epic that ends) has its own goal, scope and rules; the rules of the Project win. To create, define or close one, read `../../references/areas.md`.
 - A card goes against a guideline: say it before going on. The user chooses: an exception (`note --decision --exception ^id`), another guideline (`--guideline ... --replaces ^id`) or another Design.
 
 ## Commands
@@ -95,7 +96,7 @@ What holds for every card is in `.kondo/project/`. `brief` brings the goal and t
 | Caring for a card | `new` `set` `ask` `answer` `note` `move` |
 | Checking and seeing | `check` `board` |
 
-`kondo board --open` opens the board for the user. Start it in the background. The user can answer, approve, ask for changes and note ideas there. `board --out <file.html>` writes a copy for reading.
+`kondo board --open` opens the board for the user. Start it in the background. `board --out <file.html>` writes a copy for reading.
 
 ## Ending a session
 

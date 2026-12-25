@@ -99,6 +99,7 @@ Not everything is a card. A loose fix is only a commit.
 | "What did we decide about …?" | You get the decision, its reason and what it replaced. |
 | "Leave this one for March." | The card is paused, and kondo reminds you when the date comes. |
 | "This holds for everything: …" | It becomes a guideline of the project, and the agent reads it before working on a card. |
+| "Let us define this area." | Four questions, with suggested answers: goal, scope, whether it ends and its rules. Its cards then bring all that to the agent. |
 
 ## The board
 

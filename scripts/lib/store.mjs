@@ -455,13 +455,14 @@ export function readCard(repo, id, read = readText) {
   const doc = parseDoc(text);
   const d = doc.data;
   const status = String(d.status || "idea");
+  const areas = ids(d.area);
   const pending = ids(d.links_pending).map((x) => x.match(/^(follows|related):(.+)$/)).filter(Boolean);
   return {
     id, doc, files, status,
     stage: STAGES.includes(status) ? status : "idea",
     title: String(d.title || id), summary: String(d.summary || ""),
     rank: d.rank === undefined || d.rank === "" || !Number.isFinite(Number(d.rank)) ? null : Number(d.rank),
-    area: String(d.area || ""), milestone: String(d.milestone || ""),
+    areas, area: areas[0] || "", milestone: String(d.milestone || ""),
     delivery: String(d.delivery || ""), next: String(d.next || ""), blocked: String(d.blocked || ""),
     hold: String(d.hold || ""), resumeWhen: String(d.resume_when || ""),
     // Links an older kondo left waiting for a confirmation are links now.
@@ -562,7 +563,7 @@ export function readConfig(repo) {
   return config;
 }
 
-// areas.md, one per line: "- slug | name | purpose | color | shape (| retired)".
+// areas.md, one per line: "- slug | name | purpose | color | shape (| grouping) (| retired)".
 export function readAreas(repo) {
   const areas = [];
   const doc = parseDoc(readText(paths(repo).areas) || "");
@@ -570,7 +571,8 @@ export function readAreas(repo) {
   for (const line of doc.lines.slice(0, end)) {
     const parts = line.match(/^\s*[-*]\s+(.+)$/)?.[1].split("|").map((s) => s.trim());
     if (!parts || parts.length < 2 || !SLUG.test(parts[0])) continue;
-    areas.push({ slug: parts[0], name: parts[1], purpose: parts[2] || "", color: parts[3] || "slate", shape: parts[4] || "circle", retired: parts.slice(5).includes("retired") });
+    const flags = parts.slice(5);
+    areas.push({ slug: parts[0], name: parts[1], purpose: parts[2] || "", color: parts[3] || "slate", shape: parts[4] || "circle", grouping: flags.includes("grouping"), retired: flags.includes("retired") });
   }
   return areas;
 }

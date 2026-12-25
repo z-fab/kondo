@@ -64,11 +64,13 @@ function checkLinks(repo, id, { follows = [], related = [] }) {
   }
 }
 
-function checkArea(repo, slug) {
-  if (!slug) return;
+function checkedAreas(repo, value) {
+  const slugs = [...new Set([].concat(value).map(oneLine).filter(Boolean))];
+  if (!slugs.length) return "";
   const areas = readAreas(repo);
-  const found = areas.find((a) => a.slug === slug);
-  if (!found || found.retired) fail(`There is no area "${slug}" in use. Areas are lines of .kondo/areas.md${areas.length ? `: ${areas.filter((a) => !a.retired).map((a) => a.slug).join(", ")}` : ""}.`);
+  const active = areas.filter((a) => !a.retired).map((a) => a.slug);
+  for (const slug of slugs) if (!active.includes(slug)) fail(`There is no area "${slug}" in use. Areas are lines of .kondo/areas.md${active.length ? `: ${active.join(", ")}` : ""}.`);
+  return slugs.length === 1 ? slugs[0] : slugs;
 }
 
 export function createCard(repo, { id, title, summary = "", area = "", milestone = "", follows = [], related = [], ...options }) {
@@ -79,9 +81,9 @@ export function createCard(repo, { id, title, summary = "", area = "", milestone
     const name = oneLine(title);
     if (!name) fail("The card needs a --title.");
     if (oneLine(summary).length > 400) fail("The summary has more than 400 characters: one line is enough.");
-    checkArea(repo, area);
+    const areas = checkedAreas(repo, area);
     checkLinks(repo, id, { follows, related });
-    const doc = newCardDoc({ id, title: name, summary: oneLine(summary), status: "idea", rank: "", ...(area ? { area } : {}), milestone: oneLine(milestone), delivery: "", next: "", blocked: "",
+    const doc = newCardDoc({ id, title: name, summary: oneLine(summary), status: "idea", rank: "", ...(areas ? { area: areas } : {}), milestone: oneLine(milestone), delivery: "", next: "", blocked: "",
       ...(follows.length ? { follows } : {}), ...(related.length ? { related } : {}), created_at: today(now), updated_at: today(now) });
     const card = { id, doc, files: cardFiles(repo, id), log: [] };
     addLog(card, `new -> idea ${attribution(actor)}`, { now });
@@ -104,10 +106,13 @@ export function setCard(repo, { id, follows = [], related = [], unlink = [], pau
     for (const key of FIELDS) {
       if (fields[key] === undefined) continue;
       if (["done", "archived"].includes(card.status) && !["area", "milestone"].includes(key)) open(card, `a new ${key}`);
+      if (key === "area") {
+        set(key, checkedAreas(repo, fields[key]));
+        continue;
+      }
       const value = oneLine(fields[key]);
       if (key === "title" && !value) fail("The title cannot be empty.");
       if (value.length > 400) fail(`${key} has more than 400 characters: one line is enough.`);
-      if (key === "area") checkArea(repo, value);
       set(key, value);
       if (key === "next") setField(card.doc, "next_at", now.toISOString());
     }
