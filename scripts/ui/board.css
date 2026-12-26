@@ -59,7 +59,7 @@ code{font-family:var(--font-mono);font-size:.92em;background:var(--inset);paddin
 pre{margin:0;padding:12px 14px;border-radius:var(--r-ctl);background:var(--inset);overflow:auto;font:400 13px/20px var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}pre code{padding:0;background:none;font-size:inherit}
 mark{background:var(--attn-soft);color:var(--attn);font-weight:600;border-radius:3px;padding:0 2px}
 .gl{flex:none;display:block}.sp{flex:1}
-.skip{position:absolute;left:12px;top:-60px;z-index:9;padding:8px 14px;border-radius:var(--r-ctl);background:var(--action);color:var(--on-action)}.skip:focus{top:8px}
+.skiplink{position:absolute;left:12px;top:-60px;z-index:9;padding:8px 14px;border-radius:var(--r-ctl);background:var(--action);color:var(--on-action)}.skiplink:focus{top:8px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font:500 13px/18px var(--font-sans);transition:background var(--fast),border-color var(--fast)}
 .btn:hover{background:var(--inset);border-color:var(--ink3)}
 .btn.primary{background:var(--action);border-color:var(--action);color:var(--on-action)}.btn.primary:hover{background:var(--action-hover);border-color:var(--action-hover)}

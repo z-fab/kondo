@@ -1,5 +1,11 @@
 # kondo plugin changelog
 
+## 3.2.1
+
+**Fixed**
+
+- **Board:** the mark of a skipped task was drawn as a blue ellipse, one line above its place. It is a dashed circle beside the task again.
+
 ## 3.2.0
 
 The agent defines a card with you in fewer turns, and looks at what exists before creating one.

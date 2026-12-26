@@ -466,3 +466,10 @@ test("every gray leans away from red, so a warm screen does not turn it pink, an
     }
   }
 });
+
+test("the marks of a step share no class with a rule of their own, so nothing else restyles them", () => {
+  const css = fs.readFileSync(path.join(UI, "board.css"), "utf8");
+  for (const [, state] of css.matchAll(/\.mk\.([a-z]+)\{/g)) {
+    assert.doesNotMatch(css, new RegExp(`(^|[},])\\.${state}[{:,]`, "m"), `.${state} also styles something else`);
+  }
+});
