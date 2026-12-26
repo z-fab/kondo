@@ -1,5 +1,20 @@
 # kondo plugin changelog
 
+## 3.2.0
+
+The agent defines a card with you in fewer turns, and looks at what exists before creating one.
+
+**Added**
+
+- **Rounds of questions:** when a card enters shaping, the agent finds out the facts and asks together everything that only you can answer, with a recommended answer for each question. "Yes to all" is enough; it closes the questions, not the approval of the Design. The questions are also in the card, so you can answer on the board or in another session. In `references/shaping.md`.
+- **Where a new idea goes:** a clearly new one becomes a card and the agent tells you. If it looks like an existing card, goes against a decision or has parts you would approve separately, the agent asks first.
+
+**Changed**
+
+- The notice of `new` about a card with similar words says to check whether it is the same subject. It used to say that it was.
+- A decision recorded while a card is in building reminds the agent to add the work it asks for as a task of the Plan.
+- `references/areas.md` says what the board does with a closed area: it leaves the filter when it has no open card.
+
 ## 3.1.0
 
 Areas say what they are for, and the cards know it.

@@ -29,6 +29,14 @@ Run `kondo <command>`. Without that shortcut, use `node <plugin>/scripts/kondo.m
 
 A card is for what needs a choice of the user, changes what people see in the product, or is left for later. An adjustment to something with an open card is a task of that card. A loose fix is only a commit. A new request about a finished card is a new card: `kondo new <id> ... --follows <old>`.
 
+Before `new`, even when the user says "note this idea", look at the cards and decisions, by meaning, and choose:
+
+- Clearly new, and one delivery: create it and tell the user.
+- It looks like an existing card, or goes against a decision: create nothing, ask, and recommend.
+- It has parts that could be delivered and approved one at a time: create nothing, propose an area that ends with a card for each part, and ask.
+
+More in `../../references/shaping.md`.
+
 ## The way of a card
 
 | Stage | Meaning | To enter it |
@@ -41,9 +49,9 @@ A card is for what needs a choice of the user, changes what people see in the pr
 | done | approved. It does not reopen | they approve that delivery |
 | archived | left the board | they confirm, with `--note "why"` |
 
-**Shaping.** Ask one thing at a time, with 2 to 4 answers when you can (`ask`). Record the answer (`answer`) and other choices (`note --decision`), with `--why` when they gave a reason. If the choice does not change the Design, add `--no-design-change "why"`. Then write the Design and the Plan, run `check`, and **summarize both in the chat**: what will be made, what stays out, how it will be proven. Ask for the approval.
+**Shaping.** Always starts with a round of questions: read `../../references/shaping.md`. Find out the facts yourself, then ask together everything that only the user can answer now, each with the answer you recommend, in the chat and in the card (`ask`). Repeat until no answer would change the Design. In any other stage, do the same when a choice of theirs is open. Record each answer (`answer`) and other choices (`note --decision`), with `--why` when they gave a reason. If the choice does not change the Design, add `--no-design-change "why"`. Then write the Design and the Plan, run `check`, and **summarize both in the chat**: what will be made, what stays out, how it will be proven. Ask for the approval.
 
-**Building.** Mark tasks in the Plan as you go (`[/]` doing, `[x]` done). Keep `set <id> --next "..."` true, and `--blocked "..."` when stuck. If the Design does not work in practice, stop, `move <id> shaping --note "why"`, and explain. A decision that changes the Design of a ready card sends it back to shaping by itself.
+**Building.** Mark tasks in the Plan as you go (`[/]` doing, `[x]` done). The user asks for something more: add it under Tasks before you do it, even when it is small. Keep `set <id> --next "..."` true, and `--blocked "..."` when stuck. If the Design does not work in practice, stop, `move <id> shaping --note "why"`, and explain. A decision that changes the Design of a ready card sends it back to shaping by itself.
 
 **Delivering.** Finished the last task? Deliver in the same turn, without asking. Waiting for the user (to try it, allow the push, merge, release or install) is what review is for: never a task of the Plan, nor a reason to stay in building. Run the tests, write each proof in the Plan, compare each screen with the prototype. Then `move <id> review --ref commit:<sha> --note "what was delivered"`. Use `--ref checkout` for uncommitted work, and `set <id> --commit <sha>` after the commit. What you could not prove stays unchecked, and you say so. A failed check cannot be delivered. If the code or the Plan changes after the delivery, deliver again.
 

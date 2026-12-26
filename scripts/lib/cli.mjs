@@ -153,7 +153,7 @@ const RUN = {
   },
   new: (repo, [id], v) => {
     const out = createCard(repo, { id, title: v.title, summary: v.summary, area: v.area, milestone: v.milestone, follows: v.follows, related: v.related, userSaid: v["user-said"], dryRun: v["dry-run"] });
-    return plain({ ...out, warnings: out.like.map((c) => `there is already a card about this: ${c.id} (${c.stage}) — ${c.title}`) }, v);
+    return plain({ ...out, warnings: out.like.map((c) => `similar words in another card, check if it is the same subject: ${c.id} (${c.stage}) — ${c.title}`) }, v);
   },
   set: (repo, [id], v) => plain(setCard(repo, { id, title: v.title, summary: v.summary, next: v.next, blocked: v.blocked, area: v.area, milestone: v.milestone, follows: v.follows, related: v.related, unlink: v.unlink, rank: v.position, pause: v.pause, until: v.until, resume: v.resume, commit: v.commit, userSaid: v["user-said"], dryRun: v["dry-run"] }), v),
   ask: (repo, [id, question], v) => plain(ask(repo, { id, question, options: v.option, dryRun: v["dry-run"] }), v),

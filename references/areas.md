@@ -34,7 +34,7 @@ The old system is turned off.
 
 ## Defining an area
 
-When: the user wants a new area, you see that several cards share a goal, or `brief` says that an area of the card is not defined. Propose it once in a session. It never stops a card.
+When: the user wants a new area, you see that several cards share a goal, an idea has parts the user would approve separately, or `brief` says that an area of the card is not defined. Propose it once in a session. It never stops a card.
 
 Look first at what exists: the areas, the cards and `kondo recall`. Then ask these four at once, each with the answer you recommend, so that "yes" is enough:
 
@@ -70,4 +70,4 @@ kondo does not notice this. You do, before going on.
 1. The cards still open, and ask what to do with each: finish, move to another area or archive.
 2. The rules worth keeping for the Project.
 
-Only with their ok: add `| retired` to its line in `areas.md`, and write `Closed on <date>: "<their words>"` below the title of its text. Take the rules they chose to the Project with `kondo project --guideline`. The area leaves the filter of the board and can still be read in Project.
+Only with their ok: add `| retired` to its line in `areas.md`, and write `Closed on <date>: "<their words>"` below the title of its text. Take the rules they chose to the Project with `kondo project --guideline`. The area leaves the filter of the board when it has no open card, and can still be read in Project.

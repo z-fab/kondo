@@ -201,7 +201,37 @@ test("the skill lists every command and names only options that exist", () => {
   const table = skill.slice(skill.indexOf("## Commands"), skill.indexOf("## Ending"));
   assert.deepEqual([...table.matchAll(/`([a-z]+)`/g)].map((m) => m[1]).sort(), Object.keys(COMMANDS).sort());
   const known = new Set(["repo", "json", "help", ...Object.values(COMMANDS).flatMap((c) => Object.keys(c.options))]);
-  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "references/first-card.md", "README.md"]) for (const m of doc(name).replace(/^(claude|codex|agent|agy|git|node) .*$/gm, "").matchAll(/(?<![\w-])--([a-z][a-z-]+)/g)) if (!["scope", "test"].includes(m[1])) assert.ok(known.has(m[1]), `${name}: --${m[1]}`);
+  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "references/first-card.md", "references/areas.md", "references/shaping.md", "README.md"]) for (const m of doc(name).replace(/^(claude|codex|agent|agy|git|node) .*$/gm, "").matchAll(/(?<![\w-])--([a-z][a-z-]+)/g)) if (!["scope", "test"].includes(m[1])) assert.ok(known.has(m[1]), `${name}: --${m[1]}`);
+});
+
+test("every file the skill and the references point to exists", () => {
+  for (const name of ["skills/kondo/SKILL.md", "references/format.md", "references/areas.md", "references/shaping.md"]) {
+    const from = path.dirname(path.join(ROOT, name));
+    const targets = [...doc(name).replace(/```[\s\S]*?```/g, "").matchAll(/`((?:\.\.\/)+references\/[\w-]+\.md)`|\]\(([\w./-]+\.md)\)/g)].map((m) => m[1] || m[2]);
+    assert.ok(targets.length || name !== "skills/kondo/SKILL.md", name);
+    for (const target of targets) assert.ok(fs.existsSync(path.resolve(from, target)), `${name}: ${target}`);
+  }
+});
+
+test("a new card with words like another says to check, not that they are the same", (t) => {
+  const repo = tempRepo(t);
+  const run = (...args) => spawnSync(process.execPath, [KONDO, ...args, "--repo", repo], { encoding: "utf8" });
+  run("new", "a", "--title", "Dark theme", "--summary", "x");
+  const r = run("new", "b", "--title", "Theme picker", "--summary", "x");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /check if it is the same subject: a \(idea\)/);
+  assert.doesNotMatch(r.stdout, /already a card about this/);
+});
+
+test("a decision made in building reminds of the task", (t) => {
+  const repo = tempRepo(t);
+  const run = (...args) => spawnSync(process.execPath, [KONDO, ...args, "--repo", repo], { encoding: "utf8" });
+  run("new", "a", "--title", "Dark theme", "--summary", "x");
+  const say = () => run("note", "a", "One more thing", "--decision", "--user-said", "ok").stdout;
+  assert.doesNotMatch(say(), /under Tasks/);
+  const file = path.join(repo, ".kondo/cards/a/a.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("status: idea", "status: building"));
+  assert.match(say(), /add it under Tasks in plan\.md/);
 });
 
 test("the first card, by hand, runs from the start to Done", (t) => {

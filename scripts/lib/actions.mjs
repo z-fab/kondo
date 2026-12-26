@@ -29,6 +29,7 @@ const open = (card, what) => {
 // A decision that may change an approved Design takes the approval away, on a paused card too: the pause
 // stays, and the card waits in shaping.
 function afterDecision(card, noDesign, now) {
+  if (card.status === "building") return " The card is in building: if this asks for work, add it under Tasks in plan.md, even when it is small or done already.";
   if (card.status !== "ready" || noDesign) return "";
   addLog(card, `ready -> shaping by=agent via=cli — a new decision changes the approved Design`, { now });
   setField(card.doc, "status", "shaping");
